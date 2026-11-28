@@ -154,7 +154,7 @@ async function buildWasm(ctx: TaskContext) {
 
 	const built = join(
 		rewriter,
-		"target/wasm32-unknown-unknown/release/wasm.wasm"
+		"target/wasm32-unknown-unknown/release/wasm.wasm",
 	);
 	await ctx.sh({
 		cwd: wasmDir,
@@ -163,7 +163,7 @@ async function buildWasm(ctx: TaskContext) {
 	const glue = join(out, "wasm.js");
 	await fs.writeFile(
 		glue,
-		(await fs.readFile(glue, "utf-8")).replaceAll("import.meta.url", '""')
+		(await fs.readFile(glue, "utf-8")).replaceAll("import.meta.url", '""'),
 	);
 
 	const snipped = join(out, "wasm_snipped.wasm");
@@ -218,7 +218,7 @@ export default definePackage(import.meta.dirname, {
 			run: buildWasm,
 		},
 		build: {
-			desc: "bundle scramjet (iife, esm, bundled variants, types)",
+			desc: "bundle scramjet (iife, esm, bundled variants)",
 			deps: [":wasm"],
 			inputs: [
 				"src/**",
@@ -244,9 +244,8 @@ export default definePackage(import.meta.dirname, {
 						"scramjet-iife-bundled",
 						"scramjet-esmodule",
 						"scramjet-esmodule-bundled",
-						"scramjet-types",
 					],
-					{ mode: "production", log: ctx.log }
+					{ mode: "production", log: ctx.log },
 				),
 		},
 		test: {
