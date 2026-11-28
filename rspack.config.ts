@@ -26,8 +26,8 @@ function nodeExternals(
 	callback: (
 		err?: Error,
 		result?: ExternalItemValue,
-		type?: ExternalsType
-	) => void
+		type?: ExternalsType,
+	) => void,
 ) {
 	if (!/^(\.|\/)/.test(request || "")) {
 		return callback(undefined, request);
@@ -64,7 +64,7 @@ class ExternalStubPlugin {
 	}
 	private extractRuntimeExportNames(source: string): string[] {
 		const names = new Set<string>();
-	
+
 		// ESM bundles end with `export { __webpack_exports__X as X, ... };`
 		const esmMatches = source.matchAll(/export\s*\{([^}]+)\}\s*;/g);
 		for (const m of esmMatches) {
@@ -79,7 +79,7 @@ class ExternalStubPlugin {
 			}
 		}
 		if (names.size > 0) return [...names];
-	
+
 		// Webpack IIFE bundles register entry exports via the *last*
 		// `__webpack_require__.d(__webpack_exports__, { ... })` call. In
 		// production builds those identifiers get minified (e.g. `r.d(o, {...})`),
@@ -97,7 +97,7 @@ class ExternalStubPlugin {
 		}
 		return [...names];
 	}
-	
+
 	private renderExternalStub(names: string[], globalName: string): string {
 		const sorted = [...names].sort();
 		return [
@@ -110,7 +110,7 @@ class ExternalStubPlugin {
 			"",
 		].join("\n");
 	}
-	
+
 	apply(compiler: WebpackCompiler) {
 		compiler.hooks.afterEmit.tap("ExternalStubPlugin", () => {
 			const bundlePath = join(this.outputDir, this.bundleFilename);
@@ -213,7 +213,7 @@ try {
 	wasmB64 = (await readFile(wasmPath)).toString("base64");
 } catch {
 	throw new Error(
-		`${wasmPath} is missing: build the rewriter first with \`./cv build wasm\``
+		`${wasmPath} is missing: build the rewriter first with \`./cv build wasm\``,
 	);
 }
 
@@ -250,7 +250,7 @@ export const tsloader = {
 		{
 			loader: resolve(
 				__dirname,
-				"packages/core/tools/intercept-heritage-loader.mjs"
+				"packages/core/tools/intercept-heritage-loader.mjs",
 			),
 		},
 	],
@@ -364,7 +364,7 @@ const createScramjetConfig = (options: ScramjetBuildConfig) => {
 };
 
 const sjpackagemeta = JSON.parse(
-	await readFile(join(scramjetdir, "package.json"), "utf-8")
+	await readFile(join(scramjetdir, "package.json"), "utf-8"),
 );
 // IIFE build that does NOT bundle the wasm, exposes global $scramjet
 const iifeConfig = createScramjetConfig({
@@ -471,7 +471,7 @@ moduleConfig.plugins!.push(
 		stubFilename: "scramjet-external.mjs",
 		globalName: "$scramjet",
 		outputDir: join(scramjetdir, "dist"),
-	})
+	}),
 );
 
 // wasm bundled, esmodule
@@ -497,41 +497,9 @@ const moduleBundledConfig = createScramjetConfig({
 	},
 });
 
-// Type generation configuration
-const typeGenConfig = defineConfig({
-	name: "scramjet-types",
-	context: scramjetdir,
-	entry: {
-		index: "./src/index.ts",
-	},
-	output: {
-		path: join(scramjetdir, "dist/temp-types-build"),
-		filename: "[name].js",
-	},
-	plugins: [
-		createTypeChecker(controllerdir),
-	],
-	resolve: {
-		extensions: [".ts", ".js"],
-		alias: {
-			"@rewriters": join(scramjetdir, "src/shared/rewriters"),
-			"@client": join(scramjetdir, "src/client"),
-			"@": join(scramjetdir, "src"),
-		},
-	},
-	module: {
-		rules: [tsloader],
-	},
-	// this build exists only to drive declaration generation into a temp dir -
-	// nothing ships it, so its asset size is not a thing to report on
-	performance: {
-		hints: false,
-	},
-});
-
 // Load WASM for rewriter
 const controllermeta = JSON.parse(
-	await readFile(join(controllerdir, "package.json"), "utf-8")
+	await readFile(join(controllerdir, "package.json"), "utf-8"),
 );
 const controllerVersionDefines = new rspack.DefinePlugin({
 	SCRAMJET_EXPECTED_VERSION: JSON.stringify(sjpackagemeta.version),
@@ -580,7 +548,7 @@ const controllerConfig = createGenericConfig({
 });
 
 const utilsmeta = JSON.parse(
-	await readFile(join(utilsdir, "package.json"), "utf-8")
+	await readFile(join(utilsdir, "package.json"), "utf-8"),
 );
 const utilsVersionDefines = new rspack.DefinePlugin({
 	SCRAMJET_EXPECTED_VERSION: JSON.stringify(sjpackagemeta.version),
@@ -626,10 +594,7 @@ const utilsModuleConfig = createGenericConfig({
 		outputModule: true,
 	},
 	target: "web",
-	plugins: [
-		utilsVersionDefines,
-		buildInfoDefines(utilsmeta.version)
-	],
+	plugins: [utilsVersionDefines, buildInfoDefines(utilsmeta.version)],
 });
 
 const bootstrapConfig = createGenericConfig({
@@ -657,9 +622,7 @@ const bootstrapConfig = createGenericConfig({
 			},
 		},
 	},
-	plugins: [
-		createTypeChecker(bootstrapdir)
-	],
+	plugins: [createTypeChecker(bootstrapdir)],
 });
 
 const bootstrapStaticConfig = createGenericConfig({
@@ -711,7 +674,6 @@ export default [
 	iifeBundledConfig,
 	moduleConfig,
 	moduleBundledConfig,
-	typeGenConfig,
 	controllerConfig,
 	utilsIifeConfig,
 	utilsModuleConfig,
