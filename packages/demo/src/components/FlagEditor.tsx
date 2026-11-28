@@ -1,5 +1,5 @@
 import { createStore, css, type Component } from "dreamland/core";
-import type { ScramjetFlags } from "@mercuryworkshop/scramjet";
+import type { IncumbencyMode, ScramjetFlags } from "@mercuryworkshop/scramjet";
 import { defaultConfigDev } from "@mercuryworkshop/scramjet";
 import { cachePlugin, controller } from "..";
 
@@ -11,8 +11,20 @@ const flagStore = createStore<ScramjetFlags>(
 		ident: "scramjet-flags",
 		backing: "localstorage",
 		autosave: "auto",
-	}
+	},
 );
+
+const incumbencyModes: Record<IncumbencyMode, string> = {
+	pst: "pst (V8 stack traces)",
+	stamp: "stamp (every call)",
+	lazystamp: "lazystamp (calls that look like they need it)",
+	none: "none (no attribution)",
+};
+
+// an older build of this editor stored `incumbency` as a checkbox boolean
+if (!Object.hasOwn(incumbencyModes, flagStore.incumbency as string)) {
+	flagStore.incumbency = defaultConfigDev.flags.incumbency;
+}
 
 // Flag descriptions for better UX
 const flagDescriptions: Record<keyof ScramjetFlags, string> = {
@@ -32,6 +44,8 @@ const flagDescriptions: Record<keyof ScramjetFlags, string> = {
 	debugTrampolines: "Show proxied api in stack traces (debug feature)",
 	debugSourceURL:
 		"Make debugger recognize javascript source urls consistently (debug feature)",
+	incumbency:
+		"how a stack frame is traced back to the script that owns it, for identifying the incumbent settings object",
 };
 
 const FlagEditor: Component<
@@ -47,8 +61,11 @@ const FlagEditor: Component<
 	this.isOpen = false;
 	this.cacheBustStatus = "";
 
-	const toggleFlag = (flag: keyof ScramjetFlags, value: boolean) => {
-		flagStore[flag] = value;
+	const setFlag = <K extends keyof ScramjetFlags>(
+		flag: K,
+		value: ScramjetFlags[K],
+	) => {
+		(flagStore as ScramjetFlags)[flag] = value;
 		Object.assign(controller.scramjetConfig.flags, flagStore);
 	};
 
@@ -80,7 +97,7 @@ const FlagEditor: Component<
 	return (
 		<div
 			class={use(this.inline).map(
-				(inline) => `flag-editor ${inline ? "inline" : ""}`
+				(inline) => `flag-editor ${inline ? "inline" : ""}`,
 			)}
 		>
 			<button
@@ -105,28 +122,59 @@ const FlagEditor: Component<
 						</div>
 					</div>
 					{use(this.cacheBustStatus).andThen(
-						<div class="cache-bust-status">{use(this.cacheBustStatus)}</div>
+						<div class="cache-bust-status">{use(this.cacheBustStatus)}</div>,
 					)}
 					<div class="flags-list">
 						{(Object.keys(flagStore) as Array<keyof ScramjetFlags>).map(
-							(flag) => (
-								<label class="flag-item">
-									<input
-										type="checkbox"
-										checked={use(flagStore[flag])}
-										on:change={(e: Event) =>
-											toggleFlag(flag, (e.target as HTMLInputElement).checked)
-										}
-									/>
-									<div class="flag-info">
-										<span class="flag-name">{flag}</span>
-										<span class="flag-desc">{flagDescriptions[flag]}</span>
-									</div>
-								</label>
-							)
+							(flag) =>
+								flag === "incumbency" ? (
+									<label class="flag-item">
+										<div class="flag-info">
+											<span class="flag-name">{flag}</span>
+											<span class="flag-desc">{flagDescriptions[flag]}</span>
+											<select
+												value={use(flagStore.incumbency)}
+												on:change={(e: Event) =>
+													setFlag(
+														"incumbency",
+														(e.target as HTMLSelectElement)
+															.value as IncumbencyMode,
+													)
+												}
+											>
+												{(Object.keys(incumbencyModes) as IncumbencyMode[]).map(
+													(mode) => (
+														<option
+															value={mode}
+															selected={use(flagStore.incumbency).map(
+																(m) => m === mode,
+															)}
+														>
+															{incumbencyModes[mode]}
+														</option>
+													),
+												)}
+											</select>
+										</div>
+									</label>
+								) : (
+									<label class="flag-item">
+										<input
+											type="checkbox"
+											checked={use(flagStore[flag])}
+											on:change={(e: Event) =>
+												setFlag(flag, (e.target as HTMLInputElement).checked)
+											}
+										/>
+										<div class="flag-info">
+											<span class="flag-name">{flag}</span>
+											<span class="flag-desc">{flagDescriptions[flag]}</span>
+										</div>
+									</label>
+								),
 						)}
 					</div>
-				</div>
+				</div>,
 			)}
 		</div>
 	);
@@ -294,6 +342,18 @@ FlagEditor.style = css`
 		margin-top: 0.2em;
 		cursor: pointer;
 		flex-shrink: 0;
+	}
+
+	.flag-item select {
+		margin-top: 0.35em;
+		padding: 0.3em 0.4em;
+		background: #1a1a1a;
+		border: 1px solid #444;
+		border-radius: 4px;
+		color: white;
+		font-family: "Courier New", monospace;
+		font-size: 12px;
+		cursor: pointer;
 	}
 
 	.flag-info {
