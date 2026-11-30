@@ -22,10 +22,17 @@ if [ -f out/.build-hash ] && [ -f ../../dist/scramjet.wasm ] && [ "$SRC_HASH" !=
   exit 0
 fi
 
-which cargo wasm-bindgen wasm-opt wasm-snip &> /dev/null || {
-	echo "Please install cargo, wasm-bindgen, wasm-opt from https://github.com/WebAssembly/binaryen, and wasm-snip from https://github.com/r58playz/wasm-snip!"
+for tool in cargo wasm-bindgen wasm-snip; do
+	if ! command -v "$tool" >/dev/null 2>&1; then
+		echo "Please install $tool before building the Scramjet rewriter."
+		exit 1
+	fi
+done
+
+if [ "${RELEASE:-0}" = "1" ] && ! command -v wasm-opt >/dev/null 2>&1; then
+	echo "Release rewriter builds require wasm-opt from https://github.com/WebAssembly/binaryen."
 	exit 1
-}
+fi
 
 WBG="wasm-bindgen 0.2.105"
 if ! [[ "$(wasm-bindgen -V)" =~ ^"$WBG" ]]; then

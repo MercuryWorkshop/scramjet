@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
     paths-ignore: &ci_ignore_paths
       - ".zed/**"
       - ".vscode/**"
@@ -11,12 +12,28 @@ on:
       - "eslint.config.json"
       - "prettier.config.json"
   pull_request:
-    paths-ignore: *ci_ignore_paths
+    paths-ignore:
+      - ".zed/**"
+      - ".vscode/**"
+      - "README.md"
+      # Formatters
+      - ".editorconfig"
+      - "eslint.config.json"
+      - "prettier.config.json"
   workflow_dispatch:
+    inputs:
+      confirm_production_release:
+        description: "I approve publishing GitHub Releases, npm packages, and GitHub Pages for this exact main commit."
+        required: true
+        type: boolean
+        default: false
 
 env:
   WASM_BINDGEN_VERSION: "0.2.105"
   NODE_VERSION: "24"
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -45,7 +62,9 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Check the version (scramjet/core)
         id: check-scramjet
@@ -158,20 +177,20 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "pnpm"
 
       - name: Install pnpm dependencies
         run: pnpm install
-
       - name: Setup Rewriter Toolchain
         uses: ./.github/actions/setup-rewriter-toolchain
         with:
@@ -200,49 +219,49 @@ jobs:
         working-directory: packages/create-proxy-app
 
       - name: Upload Artifact (scramjet/core)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet
           path: packages/core/dist/*
 
       - name: Upload Artifact (scramjet/core) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-package
           path: packages/core/mercuryworkshop-scramjet-*.tgz
 
       - name: Upload Artifact (scramjet/controller)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-controller
           path: packages/controller/dist/*
 
       - name: Upload Artifact (scramjet/controller) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-controller-package
           path: packages/controller/mercuryworkshop-scramjet-controller-*.tgz
 
       - name: Upload Artifact (scramjet/utils)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-utils
           path: packages/utils/dist/*
 
       - name: Upload Artifact (scramjet/utils) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scramjet-utils-package
           path: packages/utils/mercuryworkshop-scramjet-utils-*.tgz
 
       - name: Upload Artifact (proxy-bootstrap) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: proxy-bootstrap-package
           path: packages/bootstrap/mercuryworkshop-proxy-bootstrap-*.tgz
 
       - name: Upload Artifact (create-proxy-app) (packaged)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: create-proxy-app-package
           path: packages/create-proxy-app/create-proxy-app-*.tgz
@@ -254,22 +273,22 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "pnpm"
-
       - name: Install dependencies
         run: pnpm install
 
       - name: Get artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-package
           path: packages/core
@@ -288,30 +307,29 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "pnpm"
-
       - name: Install dependencies
         run: pnpm install
 
       - name: Get artifacts (scramjet/core)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet
           path: packages/core/dist
 
       - name: Get artifacts (scramjet/controller)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-controller
           path: packages/controller/dist
@@ -331,9 +349,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Cache Rust compilation
         uses: Swatinem/rust-cache@v2
@@ -350,25 +369,31 @@ jobs:
     name: Upload release
     runs-on: ubuntu-latest
     needs: [version-check, build, package-validation, tests, rewritertests]
-    permissions: write-all
-    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      actions: read
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm_production_release == true }}
+    environment: production-release
 
     steps:
       - name: Delete old release and tag
-        uses: dev-drprasad/delete-tag-and-release@v1.1
-        with:
-          delete_release: true
-          tag_name: latest
-          github_token: ${{ github.token }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          else
+            git push origin --delete latest 2>/dev/null || true
+          fi
 
       - name: Get artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-package
           path: .
 
       - name: Get artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-controller-package
           path: .
@@ -378,8 +403,8 @@ jobs:
         with:
           name: Continuous Build
           tag: latest
-          commit: main
-          body: "${{ github.event.head_commit.url }} ${{ github.event.head_commit.message }}"
+          commit: ${{ github.sha }}
+          body: "Build from ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
           artifacts: "mercuryworkshop-scramjet-*.tgz,mercuryworkshop-scramjet-controller-*.tgz"
           prerelease: true
 
@@ -389,8 +414,8 @@ jobs:
         with:
           name: "${{ needs.version-check.outputs.scramjet_new_version }}"
           tag: "v${{ needs.version-check.outputs.scramjet_new_version }}"
-          commit: main
-          body: "${{ github.event.head_commit.url }} ${{ github.event.head_commit.message }}"
+          commit: ${{ github.sha }}
+          body: "Build from ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
           artifacts: "mercuryworkshop-scramjet-*.tgz"
 
       - name: Release tagged version to GitHub (scramjet/controller)
@@ -399,8 +424,8 @@ jobs:
         with:
           name: "${{ needs.version-check.outputs.controller_new_version }}-controller"
           tag: "v${{ needs.version-check.outputs.controller_new_version }}-controller"
-          commit: main
-          body: "${{ github.event.head_commit.url }} ${{ github.event.head_commit.message }}"
+          commit: ${{ github.sha }}
+          body: "Build from ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
           artifacts: "mercuryworkshop-scramjet-controller-*.tgz"
           makeLatest: false
 
@@ -408,50 +433,54 @@ jobs:
     name: Publish Scramjet to NPM
     runs-on: ubuntu-latest
     needs: [version-check, build, package-validation, tests, rewritertests]
-    permissions: write-all
-    if: ${{ (github.ref == 'refs/heads/main') && (needs.version-check.outputs.scramjet_version_changed == 'true' || needs.version-check.outputs.controller_version_changed == 'true' || needs.version-check.outputs.bootstrap_version_changed == 'true' || needs.version-check.outputs.create_proxy_app_version_changed == 'true' || needs.version-check.outputs.utils_version_changed == 'true') }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    environment: production-release
+    if: ${{ (github.ref == 'refs/heads/main') && (inputs.confirm_production_release == true) && (needs.version-check.outputs.scramjet_version_changed == 'true' || needs.version-check.outputs.controller_version_changed == 'true' || needs.version-check.outputs.bootstrap_version_changed == 'true' || needs.version-check.outputs.create_proxy_app_version_changed == 'true' || needs.version-check.outputs.utils_version_changed == 'true') }}
 
     steps:
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6.1.0
         with:
           version: latest
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: "https://registry.npmjs.org"
 
       - name: Get artifacts (scramjet/core)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-package
           path: .
 
       - name: Get artifacts (scramjet/controller)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-controller-package
           path: .
 
       - name: Get artifacts (scramjet/utils)
         if: needs.version-check.outputs.utils_version_changed == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-utils-package
           path: .
 
       - name: Get artifacts (proxy-bootstrap)
         if: needs.version-check.outputs.bootstrap_version_changed == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: proxy-bootstrap-package
           path: .
 
       - name: Get artifacts (create-proxy-app)
         if: needs.version-check.outputs.create_proxy_app_version_changed == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: create-proxy-app-package
           path: .
@@ -479,51 +508,52 @@ jobs:
   frontend:
     name: Build Frontend
     runs-on: ubuntu-latest
-    permissions: write-all
+    permissions:
+      contents: read
+      actions: read
     needs: [build, package-validation]
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6.1.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: "pnpm"
-
       - name: Install dependencies
         run: pnpm install
 
       - name: Get artifacts (scramjet/core)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet
           path: packages/core/dist
 
       - name: Get artifacts (scramjet/controller)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-controller
           path: packages/controller/dist
 
       - name: Get artifacts (scramjet/utils)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scramjet-utils
           path: packages/utils/dist
 
       - name: Build Frontend
-        run: VITE_WISP_URL="wss://anura.pro/" pnpm build
+        run: VITE_WISP_URL="wss://scramjetfork.onrender.com/" pnpm build
         working-directory: packages/demo
 
       - name: Upload Artifact (frontend)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend
           path: ./packages/demo/dist
@@ -532,21 +562,45 @@ jobs:
     name: Upload to Github Pages
     runs-on: ubuntu-latest
     needs: [frontend, tests, rewritertests]
-    permissions: write-all
-    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm_production_release == true }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Get artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: frontend
           path: .
 
       - name: Upload pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: .
 
       - name: Deploy to github
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+  validate-workflows:
+    name: Validate GitHub Actions workflows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+          cache: false
+      - name: Run actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
