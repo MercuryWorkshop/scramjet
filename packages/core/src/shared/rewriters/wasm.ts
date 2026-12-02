@@ -31,7 +31,7 @@ function initWasm() {
 	if (![...wasm_u8.slice(0, 4)].every((x, i) => x === MAGIC[i]))
 		throw new Error(
 			"rewriter wasm does not have wasm magic (was it fetched correctly?)\nrewriter wasm contents: " +
-				TextDecoder_decode(wasm_u8),
+				TextDecoder_decode(wasm_u8)
 		);
 
 	initSync({
@@ -44,7 +44,7 @@ type RewriterBox = { rewriter: Rewriter; inUse: boolean };
 const rewriters: RewriterBox[] = [];
 export function getRewriter(
 	context: ScramjetContext,
-	meta: URLMeta,
+	meta: URLMeta
 ): [Rewriter, () => void] {
 	initWasm();
 
