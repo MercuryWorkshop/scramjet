@@ -15,6 +15,7 @@ import {
 } from "@/shared/snapshot";
 
 let wasm_u8: Uint8Array | undefined;
+let wasmInitialized = false;
 export function setWasm(u8: Uint8Array | ArrayBuffer) {
 	wasm_u8 = ArrayBuffer_isView(u8) ? u8 : new _Uint8Array(u8);
 }
@@ -22,6 +23,8 @@ export function setWasm(u8: Uint8Array | ArrayBuffer) {
 const MAGIC = "\0asm".split("").map((x) => x.charCodeAt(0));
 
 function initWasm() {
+	if (wasmInitialized) return;
+
 	if (!wasm_u8)
 		throw new Error("rewriter wasm not found (was setWasm called?)");
 
@@ -34,6 +37,7 @@ function initWasm() {
 	initSync({
 		module: new WebAssembly_Module(wasm_u8 as unknown as BufferSource),
 	});
+	wasmInitialized = true;
 }
 
 type RewriterBox = { rewriter: Rewriter; inUse: boolean };
