@@ -40,6 +40,11 @@ const SEC_HEADERS = new _Set([
 	"cross-origin-embedder-policy",
 	"cross-origin-opener-policy",
 	"cross-origin-resource-policy",
+	// isolates the document in an agent cluster of its own, where it cannot
+	// reach its same-origin parents - nor scramjet reach into it
+	// https://wicg.github.io/document-isolation-policy/
+	"document-isolation-policy",
+	"document-isolation-policy-report-only",
 	"content-security-policy",
 	"content-security-policy-report-only",
 	"expect-ct",
