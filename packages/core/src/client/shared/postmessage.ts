@@ -229,6 +229,10 @@ export default function (client: ScramjetClient, self: Self) {
 
 	client.Proxy("BroadcastChannel.prototype.postMessage", {
 		apply(ctx) {
+			// too few arguments: the native throws the arity error itself,
+			// rather than posting an envelope around a missing message
+			if (ctx.args.length < 1) return;
+
 			ctx.args[0] = {
 				$scramjet$messagetype: "window",
 				// TODO: need to actually look up the broadcastchannel itself in box i think

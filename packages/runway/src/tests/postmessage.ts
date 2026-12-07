@@ -14,6 +14,37 @@ export default [
         `,
 	}),
 	basicTest({
+		name: "postmessage-no-arguments-throws",
+		js: `
+            // with no message the native throws its arity TypeError and
+            // posts nothing - no envelope around an undefined message
+            const received = [];
+            const listener = new BroadcastChannel("postmessage-no-arguments");
+            listener.onmessage = (event) => received.push(event.data);
+            const { port1, port2 } = new MessageChannel();
+            port2.onmessage = (event) => received.push(event.data);
+            addEventListener("message", (event) => received.push(event.data));
+
+            const targets = [
+                ["Window", window],
+                ["BroadcastChannel", new BroadcastChannel("postmessage-no-arguments")],
+                ["MessagePort", port1],
+            ];
+            for (const [name, target] of targets) {
+                let error = null;
+                try {
+                    target.postMessage();
+                } catch (e) {
+                    error = e;
+                }
+                assert(error instanceof TypeError, name + ".postMessage() should throw a TypeError");
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            assertEqual(received.length, 0, "nothing should be delivered");
+        `,
+	}),
+	basicTest({
 		name: "postmessage-sanity",
 		js: `
             addEventListener("message", (event) => {
