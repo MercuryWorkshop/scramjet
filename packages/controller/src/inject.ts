@@ -277,6 +277,11 @@ class ExecutionContextWrapper {
 			"message",
 			this.handleServiceWorkerCookieMessage
 		);
+		// unlike setting onmessage, addEventListener doesn't enable the client
+		// message queue, so the browser can hold the worker's setCookie messages
+		// until the document has finished parsing - long past the worker's wait
+		// https://w3c.github.io/ServiceWorker/#dom-serviceworkercontainer-startmessages
+		navigator.serviceWorker?.startMessages();
 
 		this.injectScramjet();
 	}
