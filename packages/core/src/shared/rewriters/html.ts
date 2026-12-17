@@ -609,11 +609,12 @@ function traverseParsedHtml(
 			"language" in attribs
 		);
 		if (isScriptType(scriptBlockType)) {
-			let js = text.data;
+			const js = text.data;
 			const module = isModuleScriptType(scriptBlockType);
 			attribs[SCRIPT_SOURCE_ATTRIBUTE] = bytesToBase64(TextEncoder_encode(js));
-			const htmlcomment = /<!--[\s\S]*?-->/g;
-			js = js.replace(htmlcomment, "");
+			// `<!--` and `-->` in a classic script are comments the rewriter
+			// parses (https://tc39.es/ecma262/#sec-html-like-comments), so the
+			// script goes to it as written
 			text.data = rewriteJs(
 				js,
 				"(inline script element)",
