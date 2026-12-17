@@ -12,9 +12,11 @@ import {
 	_Set,
 	_WeakMap,
 	drain,
+	String_startsWith,
 } from "@/shared/snapshot";
 import { Arguments, Returns, Type, idlDOMString } from "@client/webidl";
 import { mirrorAttributeName } from "@client/attributes";
+import { unrewriteUrl } from "@rewriters/url";
 
 export default function (client: ScramjetClient, self: Self) {
 	const rewrite = (css: string) => rewriteCss(css, client.context, client.meta);
@@ -153,6 +155,32 @@ export default function (client: ScramjetClient, self: Self) {
 		@Returns("undefined")
 		replaceSync(text: string): void {
 			super.replaceSync(rewrite(text));
+		}
+	});
+
+	// a sheet's location, and an @import's URL, as the site's. The sheet was
+	// fetched from the proxy URL its <link> or @import was rewritten to, and
+	// that is what the native getters answer with
+	const siteUrl = (url: string): string =>
+		String_startsWith(url, client.context.prefix.href)
+			? unrewriteUrl(url, client.context)
+			: url;
+
+	// https://drafts.csswg.org/cssom/#the-stylesheet-interface
+	client.Intercept(class extends StyleSheet {
+		@Type("USVString?")
+		get href(): string | null {
+			const href = super.href;
+
+			return href ? siteUrl(href) : href;
+		}
+	});
+
+	// https://drafts.csswg.org/cssom/#the-cssimportrule-interface
+	client.Intercept(class extends CSSImportRule {
+		@Type("USVString")
+		get href(): string {
+			return siteUrl(super.href);
 		}
 	});
 

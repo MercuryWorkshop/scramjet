@@ -379,7 +379,6 @@
 		"standin-event-getter-on-prototype",
 		"standin-storage-area-identity",
 		"stylesheets-constructable-url-readback",
-		"stylesheets-document-stylesheets-href",
 		"unsafeprops-delete",
 		"unsafeprops-frozen-strict-assign",
 		"unsafeprops-null-prototype",

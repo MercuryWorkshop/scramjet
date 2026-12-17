@@ -132,9 +132,9 @@ export default [
 
 	// ------------------------------------------------------------------
 	cssTest(
-		// KNOWN FAILURE: styleSheets[].href is the full proxy URL even though
-		// link.href is correct. Font loaders, CSS-in-JS runtimes and "have I
-		// already injected this sheet" checks all read it.
+		// styleSheets[].href is the site's URL, as link.href is. Font loaders,
+		// CSS-in-JS runtimes and "have I already injected this sheet" checks
+		// all read it.
 		"stylesheets-document-stylesheets-href",
 		`
 			${LINK}
@@ -144,11 +144,14 @@ export default [
 			assert(!sheet.href.includes("/~/sj/"), "styleSheets[].href must not expose the proxy URL: " + sheet.href);
 			assertEqual(sheet.href, location.origin + "/s.css", "styleSheets[].href");
 			const imported = [...sheet.cssRules].find((r) => r.type === CSSRule.IMPORT_RULE);
-			if (imported) {
-				assert(!imported.href.includes("/~/sj/"), "@import rule href leaks: " + imported.href);
-				assert(!imported.styleSheet.href.includes("/~/sj/"),
-					"the imported sheet's href leaks: " + imported.styleSheet.href);
-			}
+			assert(imported, "the @import rule is present");
+			assert(!imported.href.includes("/~/sj/"), "@import rule href leaks: " + imported.href);
+			assertEqual(imported.styleSheet.href, location.origin + "/imported.css",
+				"the imported sheet's href");
+			const style = document.createElement("style");
+			style.textContent = ".inline {}";
+			document.head.appendChild(style);
+			assertEqual(style.sheet.href, null, "an inline <style> sheet has no href");
 		`
 	),
 	cssTest(
