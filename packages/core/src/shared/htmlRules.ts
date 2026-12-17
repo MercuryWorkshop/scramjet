@@ -186,6 +186,15 @@ export const htmlRules: {
 	},
 	{
 		fn: (value, context, meta) => {
+			// https://html.spec.whatwg.org/multipage/media.html#concept-media-load-algorithm
+			//
+			// An empty src is not resolved to the document's URL here: the
+			// resource selection algorithm fails it before any fetch (the media
+			// element fires `error`, a `<source>` is skipped for the next one).
+			// Rewritten, it would be a proxy URL, and the element would fetch
+			// the page itself as media
+			if (value === "") return value;
+
 			if (value.startsWith("blob:")) {
 				// for media elements specifically they must take the original blob
 				// because they can't be fetch'd
