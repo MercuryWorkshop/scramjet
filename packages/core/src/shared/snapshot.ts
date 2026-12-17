@@ -153,6 +153,12 @@ export const Navigator_userAgentData = (
 		};
 	}
 )?.userAgentData;
+/**
+ * The realm's navigator - a service worker's or a window's, both have
+ * `languages`. undefined outside a browser.
+ */
+export const selfNavigator: Navigator | WorkerNavigator | undefined =
+	globalThis.navigator;
 export const WebAssembly_Module = globalThis.WebAssembly.Module;
 // taken before page code runs: `self` is [Replaceable] on a window, so a page
 // can shadow it. the Location itself is [LegacyUnforgeable]. undefined outside

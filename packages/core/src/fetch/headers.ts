@@ -20,6 +20,7 @@ import {
 	String_split,
 	String_startsWith,
 	String_toLowerCase,
+	selfNavigator,
 } from "@/shared/snapshot";
 import {
 	createReferrerString,
@@ -406,6 +407,11 @@ export function rewriteRequestHeaders(
 		headers.set("Cookie", cookies);
 	}
 
+	if (!headers.has("accept-language")) {
+		const acceptLanguage = browserAcceptLanguage();
+		if (acceptLanguage) headers.set("Accept-Language", acceptLanguage);
+	}
+
 	applyFetchMetadataHeaders(headers, request, parsed, handler);
 	// After everything else, and keyed on the TARGET origin: the browser put
 	// the low-entropy three on this request for the PROXY's origin, and the
@@ -413,6 +419,33 @@ export function rewriteRequestHeaders(
 	applyClientHints(headers, parsed.url, clientHintsAllowed(parsed));
 
 	return headers;
+}
+
+/**
+ * The Accept-Language the browser would send, from `navigator.languages`.
+ *
+ * The browser adds Accept-Language in its network stack, below the service
+ * worker: Chromium and WebKit both hand the worker a request without one, so
+ * unless the page set it itself the site would get a request no browser
+ * makes, and some bot protections answer that with a challenge.
+ *
+ * Chromium's format: the first language as is, then each one after with a q
+ * 0.1 lower than the last, down to 0.1 - `en-US,en;q=0.9`.
+ */
+function browserAcceptLanguage(): string {
+	const languages = selfNavigator?.languages;
+	if (!languages) return "";
+
+	let value = "";
+	let q = 10;
+	for (let i = 0; i < languages.length; i++) {
+		const language = languages[i];
+		if (!language) continue;
+		value += value === "" ? language : `,${language};q=0.${q}`;
+		if (q > 1) q--;
+	}
+
+	return value;
 }
 
 /**
