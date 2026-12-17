@@ -1,4 +1,4 @@
-import { rewriteBlob, unrewriteBlob } from "@rewriters/url";
+import { rewriteBlob, splitFragment, unrewriteBlob } from "@rewriters/url";
 import { ScramjetClient } from "@client/index";
 import { String_startsWith } from "@/shared/snapshot";
 import { Arguments, Returns } from "@client/webidl";
@@ -10,6 +10,8 @@ export default function (client: ScramjetClient) {
 		static createObjectURL(obj: Blob | MediaSource): string {
 			const url = super.createObjectURL(obj);
 			if (!String_startsWith(url, "blob:")) return url;
+
+			client.box.objectUrls.set(url, obj);
 
 			return rewriteBlob(url, client.context, client.meta);
 		}
@@ -27,6 +29,7 @@ export default function (client: ScramjetClient) {
 					// not a URL after "blob:", which the native ignores too
 				}
 			}
+			client.box.objectUrls.delete(splitFragment(real)[0]);
 
 			// scramjet rewrites blob urls to pass through the service worker first
 			// this is neccesary if rewrites need to be applied to the blob

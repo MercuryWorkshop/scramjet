@@ -81,6 +81,8 @@ export interface ScramjetFetchParsed {
 	meta: URLMeta;
 	isModule: boolean;
 	isFakeDataURL: boolean;
+	// a blob URL scramjet made for itself, which nothing else will revoke
+	isOwnBlobURL: boolean;
 }
 
 export interface ScramjetFetchResponse {

@@ -1,7 +1,19 @@
 import { ScramjetClient } from "@client/index";
 import { Arguments, Constructor, Returns, Type } from "@client/webidl";
 import { readWorkerOptions, readWorkletOptions } from "@client/helpers";
-import { String_indexOf, String_substring } from "@/shared/snapshot";
+import {
+	String_indexOf,
+	String_startsWith,
+	String_substring,
+	URL_createObjectURL,
+} from "@/shared/snapshot";
+import {
+	RewriteUrlOptions,
+	rewriteBlob,
+	splitFragment,
+	unrewriteBlob,
+} from "@rewriters/url";
+import { QP } from "@/fetch/parse";
 
 export default function (client: ScramjetClient, self: Self) {
 	const scoped = (name: string) => `${client.scopeOrigin}@${name}`;
@@ -32,17 +44,55 @@ export default function (client: ScramjetClient, self: Self) {
 		});
 	}
 
+	/**
+	 * A URL of scramjet's own for the object behind one of the page's blob
+	 * URLs, or undefined for any other URL.
+	 *
+	 * Natively the constructor resolves a blob URL there and then, so a page
+	 * may revoke it the moment the constructor returns, and many do. Here the
+	 * script is fetched later, through the service worker, and
+	 * `revokeObjectURL` only holds the URL for a second: when the fetch comes
+	 * later than that (a busy main thread, a slow device) the script is gone.
+	 * The page cannot revoke this URL, and the fetch handler revokes it once
+	 * it has read the script.
+	 */
+	const ownBlobUrl = (
+		scriptURL: string,
+		options: RewriteUrlOptions
+	): string | undefined => {
+		if (!String_startsWith(scriptURL, "blob:")) return undefined;
+
+		let real: string;
+		try {
+			real = unrewriteBlob(scriptURL, client.context, client.meta);
+		} catch {
+			return undefined;
+		}
+		const obj = client.box.objectUrls.get(splitFragment(real)[0]);
+		if (obj === undefined) return undefined;
+
+		const own = rewriteBlob(
+			URL_createObjectURL(obj),
+			client.context,
+			client.meta
+		);
+
+		return client.rewriteUrl(own, options) + "?" + QP.ownBlobURL + "=1";
+	};
+
 	client.Intercept(class extends Worker {
 		@Constructor("USVString", "optional WorkerOptions")
 		static konstructor(scriptURL: string, options?: WorkerOptions) {
 			const init = readWorkerOptions(options);
+			const rewriteOptions: RewriteUrlOptions = {
+				destination: "worker",
+				isModule: init.type === "module",
+				credentials: credentialsOption(init.credentials),
+			};
 
 			return new this(
-				client.rewriteUrl(scriptURL, {
-					destination: "worker",
-					isModule: init.type === "module",
-					credentials: credentialsOption(init.credentials),
-				}),
+				ownBlobUrl(scriptURL, rewriteOptions) ??
+					client.rewriteUrl(scriptURL, rewriteOptions),
 				init
 			);
 		}

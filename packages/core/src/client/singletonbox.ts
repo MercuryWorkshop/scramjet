@@ -35,6 +35,12 @@ export class SingletonBox {
 	 * navigation and the document reloads.
 	 */
 	historyUrls: _WeakMap<ScramjetClient, _Map<string, string>> = new _WeakMap();
+	/**
+	 * What each object URL the page made (by its real URL) points at, until
+	 * the page revokes it. A worker started from one is given a URL of its own
+	 * for the same object - see `shared/worker.ts`.
+	 */
+	objectUrls: _Map<string, Blob | MediaSource> = new _Map();
 	objectPrototypes: _Map<object, ScramjetClient> = new _Map();
 	locations: _Map<Location, ScramjetClient> = new _Map();
 	functions: _Map<typeof Function, ScramjetClient> = new _Map();

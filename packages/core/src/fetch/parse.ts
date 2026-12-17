@@ -27,6 +27,7 @@ export const QP = {
 	fetchSite: "$fs",
 	crossSiteRedirect: "$csr",
 	fakeDataURL: "$fakedataurl",
+	ownBlobURL: "$ownbloburl",
 } as const;
 
 export type QueryParamKey = keyof typeof QP;
@@ -220,6 +221,7 @@ export function parseRequest(
 		destination,
 		isIframe: params.isIframe === "1",
 		isFakeDataURL: params.fakeDataURL === "1",
+		isOwnBlobURL: params.ownBlobURL === "1",
 	};
 
 	if (request.rawClientUrl) {

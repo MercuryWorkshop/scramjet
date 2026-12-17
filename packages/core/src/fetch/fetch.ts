@@ -326,7 +326,9 @@ async function handleBlobOrDataUrlFetch(
 		headers.set("Cross-Origin-Embedder-Policy", "require-corp");
 	}
 
-	if (parsed.isFakeDataURL) URL_revokeObjectURL(dataUrl);
+	if (parsed.isFakeDataURL || parsed.isOwnBlobURL) {
+		URL_revokeObjectURL(dataUrl);
+	}
 
 	return {
 		body,
