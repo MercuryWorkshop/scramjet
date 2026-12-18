@@ -1,7 +1,5 @@
 import { css, type Component } from "dreamland/core";
-import {
-  BareResponse,
-} from "@mercuryworkshop/proxy-transports";
+import { BareResponse } from "@mercuryworkshop/proxy-transports";
 import {
 	Plugin,
 	rewriteUrl,

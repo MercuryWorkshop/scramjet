@@ -43,9 +43,7 @@
 // `rewriteBody` runs, without going through `rewriteBody` again. That can
 // come later.
 
-import {
-  BareResponse
-} from "@mercuryworkshop/proxy-transports";
+import { BareResponse } from "@mercuryworkshop/proxy-transports";
 import {
 	type ScramjetFetchRequest,
 	type ScramjetHeaders,

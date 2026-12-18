@@ -21,14 +21,14 @@ export const browserState = createState({
 
 export const Omnibox: Component = function (cx) {
 	const navigate = () => {
-	  let url: string;
-    try {
-        url = normalizeHomeUrl(browserState.url);
-    } catch (e) {
-        console.error("navigate failed:", e);
-        return;
-    }
-    browserState.url = url;
+		let url: string;
+		try {
+			url = normalizeHomeUrl(browserState.url);
+		} catch (e) {
+			console.error("navigate failed:", e);
+			return;
+		}
+		browserState.url = url;
 		demoSettingsStore.homeUrl = browserState.url;
 		browserState.frame?.go(browserState.url);
 	};
