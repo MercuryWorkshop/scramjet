@@ -79,6 +79,21 @@ export default [
 		`,
 	}),
 	basicTest({
+		name: "windoc-navigation-api-all-or-nothing",
+		js: `
+			// a page that finds any of the API's interfaces goes on to use
+			// \`navigation\` itself
+			const left = ["Navigation", "NavigationPrecommitController", "NavigateEvent",
+				"NavigationHistoryEntry", "NavigationTransition", "NavigationDestination",
+				"NavigationActivation", "NavigationCurrentEntryChangeEvent"].filter((k) => k in window);
+			if (typeof navigation === "undefined") {
+				assertEqual(left.join(","), "", "interfaces left without navigation");
+			} else {
+				assertEqual(typeof navigation.addEventListener, "function", "navigation.addEventListener");
+			}
+		`,
+	}),
+	basicTest({
 		name: "windoc-navigation-api-follows-pushstate",
 		js: `
 			if (typeof navigation === "undefined") { pass(); return; }

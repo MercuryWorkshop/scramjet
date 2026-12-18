@@ -78,7 +78,11 @@ export default function (client: ScramjetClient, self: any) {
 	del("HIDInputReportEvent");
 
 	// Navigation API (not chrome only but it's really annoying to implement)
+	// all of it, interfaces included: pages feature-detect it by any of its
+	// interfaces and then go straight for `navigation`
 	del("navigation");
+	del("Navigation");
+	del("NavigationPrecommitController");
 	del("NavigateEvent");
 	del("NavigationActivation");
 	del("NavigationCurrentEntryChangeEvent");
