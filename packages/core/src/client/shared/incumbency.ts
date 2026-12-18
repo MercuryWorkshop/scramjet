@@ -1,10 +1,24 @@
 import { ScramjetClient } from "@client/index";
 import {
+	Array_push,
 	Object_defineProperty,
+	Object_keys,
 	Reflect_apply,
 	Reflect_construct,
 } from "@/shared/snapshot";
-import { CallSite, incumbencyMode, rawCallSites } from "@/shared/incumbency";
+import {
+	CallSite,
+	CallSite_getFunctionName,
+	CallSite_getScriptHash,
+	CallSite_getScriptNameOrSourceURL,
+	CallSite_isEval,
+	CallSite_isToplevel,
+	incumbencyMode,
+	rawCallSites,
+	siteCall,
+	siteRead,
+} from "@/shared/incumbency";
+import { nullArray } from "@/shared/htmlparser/safe";
 
 /**
  * What one rewritten script has to be made to look like, and how a frame is
@@ -207,17 +221,53 @@ export default function (client: ScramjetClient, self: Self) {
 			// `new Function` are that frame too - the script that evaluated them
 			// is below it
 			const self = rawCallSites(3)?.[2];
-			const hash = self && self.getScriptHash?.();
+			if (!self) return;
 
 			// its hash is the key a later stack walk looks it up by, and nothing
 			// had to be written into the source - or shown to the page - to get
-			// it there
-			if (hash) client.box.scripthashes[hash] = scriptId;
+			// it there. Taking it digests the whole source, which most scripts
+			// never need, so a script's own top-level frame waits for a lookup
+			// (see realmForFrame): it holds only the global and the script.
+			// Any other frame - an event handler's, eval code's, a Function
+			// body's - holds the page's objects (its receiver, the caller's
+			// scope, its arguments), and holding it would keep them alive
+			const deferrable =
+				siteCall(self, CallSite_isToplevel) === true &&
+				siteCall(self, CallSite_isEval) === false &&
+				siteCall(self, CallSite_getFunctionName) == null;
+			if (!deferrable) {
+				const hash = siteRead(self, CallSite_getScriptHash, "getScriptHash");
+				if (hash) client.box.scripthashes[hash] = scriptId;
+				return;
+			}
+
+			const name = scriptName(self);
+			const pending = (client.box.scriptpending[name] ??= nullArray());
+			Array_push(pending, [self, scriptId]);
+			// a name that keeps registering new scripts is hashed rather than
+			// held
+			if (pending.length > 64) hashPending(client, name);
 		},
 		enumerable: false,
 		writable: false,
 		configurable: false,
 	});
+}
+
+// V8's answer only: registration holds genuine frames, and a lookup asks
+// nothing else of a frame than it ever did
+const scriptName = (site: CallSite): string =>
+	`${siteCall(site, CallSite_getScriptNameOrSourceURL) ?? ""}`;
+
+function hashPending(client: ScramjetClient, name: string) {
+	const box = client.box;
+	const pending = box.scriptpending[name];
+	if (!pending) return;
+	delete box.scriptpending[name];
+	for (let i = 0; i < pending.length; i++) {
+		const hash = siteCall(pending[i][0], CallSite_getScriptHash);
+		if (hash) box.scripthashes[hash] = pending[i][1];
+	}
 }
 
 /**
@@ -229,8 +279,18 @@ export function realmForFrame(
 	frame: CallSite
 ): ScriptRealm | null {
 	try {
-		const hash = frame.getScriptHash?.();
-		const scriptId = hash && client.box.scripthashes[hash];
+		const hash = siteRead(frame, CallSite_getScriptHash, "getScriptHash");
+		if (!hash) return null;
+		// a script with the frame's hash has the frame's name too. A frame V8
+		// refuses was made by a page's formatter and could name anything, so it
+		// isn't asked: everything pending is hashed instead
+		if (typeof siteCall(frame, CallSite_isEval) === "boolean") {
+			hashPending(client, scriptName(frame));
+		} else {
+			const names = Object_keys(client.box.scriptpending);
+			for (let i = 0; i < names.length; i++) hashPending(client, names[i]);
+		}
+		const scriptId = client.box.scripthashes[hash];
 		return scriptId ? (client.box.scriptrealms[scriptId] ?? null) : null;
 	} catch {
 		// Not a usable V8 CallSite.

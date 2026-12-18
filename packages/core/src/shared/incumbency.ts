@@ -5,6 +5,8 @@ import {
 	Error,
 	Object_defineProperty,
 	Object_getOwnPropertyDescriptor,
+	Object_getPrototypeOf,
+	Reflect_apply,
 	Reflect_deleteProperty,
 } from "@/shared/snapshot";
 import { RAWFRAMES } from "@/symbols";
@@ -14,7 +16,9 @@ export type CallSite = {
 	getScriptHash?: () => string;
 	getScriptNameOrSourceURL?: () => string | undefined;
 	getFileName?: () => string | undefined;
+	getFunctionName?: () => string | null;
 	isEval?: () => boolean;
+	isToplevel?: () => boolean;
 };
 
 /**
@@ -122,17 +126,73 @@ export function rawCallSites(frames: number): CallSite[] | null {
  * back empty - reads as unavailable even though the page's own scripts would
  * have had one. The defaults select `lazystamp` when this probe fails.
  */
-export const pstAvailable: boolean = (() => {
-	const frames = rawCallSites(1);
-	if (!frames || frames.length === 0) return false;
+const probe = rawCallSites(1)?.[0];
 
+/**
+ * V8's own CallSite methods, from a frame of the bundle's taken before the
+ * page has run. A page's `Error.prepareStackTrace` can hand back anything in
+ * place of a frame, and can shadow a real frame's methods, so these are what
+ * a frame is asked through - and they throw for anything that isn't one.
+ */
+const callSiteMethod = (name: keyof CallSite) => {
 	try {
-		const hash = frames[0].getScriptHash?.();
-
-		return typeof hash === "string" && hash.length > 0;
+		const method = probe && Object_getPrototypeOf(probe)[name];
+		return typeof method === "function" ? method : undefined;
 	} catch {
-		return false;
+		return undefined;
 	}
+};
+export const CallSite_getScriptHash = callSiteMethod("getScriptHash");
+export const CallSite_getScriptNameOrSourceURL = callSiteMethod(
+	"getScriptNameOrSourceURL"
+);
+export const CallSite_getFunctionName = callSiteMethod("getFunctionName");
+export const CallSite_isEval = callSiteMethod("isEval");
+export const CallSite_isToplevel = callSiteMethod("isToplevel");
+
+/** `method` called on `site`, or undefined when `site` is not a V8 CallSite */
+export function siteCall(
+	site: unknown,
+	method: ((...args: never[]) => unknown) | undefined
+): any {
+	if (!method) return undefined;
+	try {
+		return Reflect_apply(method, site, []);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * What `site` answers for `name`: V8's own answer for a real CallSite, and for
+ * a frame a page's formatter made in its place (a wrapper that forwards to
+ * one, say) whatever its own method returns - which is what was always asked
+ * before the methods were snapshotted. Undefined if that throws.
+ */
+export function siteRead(
+	site: any,
+	method: ((...args: never[]) => unknown) | undefined,
+	name: keyof CallSite
+): any {
+	if (method) {
+		try {
+			return Reflect_apply(method, site, []);
+		} catch {
+			// not a CallSite: ask it
+		}
+	}
+	try {
+		const own = site?.[name];
+		return typeof own === "function" ? Reflect_apply(own, site, []) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export const pstAvailable: boolean = (() => {
+	const hash = siteCall(probe, CallSite_getScriptHash);
+
+	return typeof hash === "string" && hash.length > 0;
 })();
 
 /**
