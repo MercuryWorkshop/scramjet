@@ -261,15 +261,38 @@ export default function (client: ScramjetClient, _self: Self) {
 		return offset > length ? length : offset;
 	};
 
+	/**
+	 * A boundary's container. Newer Chrome keeps `startContainer` and
+	 * `endContainer` on `NodeRange`, between `AbstractRange` and `Range` - so
+	 * `super` in an `AbstractRange` interceptor doesn't have them, where the
+	 * natives of `Range` do. An `OpaqueRange` has no container at all.
+	 */
+	const containerOf = (
+		range: AbstractRange,
+		boundary: "startContainer" | "endContainer"
+	): Node | null => {
+		try {
+			return new client.native.Range(range)[boundary];
+		} catch {
+			return null;
+		}
+	};
+
 	client.Intercept(class extends AbstractRange {
 		@Type("unsigned long")
 		get startOffset(): number {
-			return pageOffset(super.startContainer, super.startOffset);
+			const offset = super.startOffset;
+			const container = containerOf(this, "startContainer");
+
+			return container ? pageOffset(container, offset) : offset;
 		}
 
 		@Type("unsigned long")
 		get endOffset(): number {
-			return pageOffset(super.endContainer, super.endOffset);
+			const offset = super.endOffset;
+			const container = containerOf(this, "endContainer");
+
+			return container ? pageOffset(container, offset) : offset;
 		}
 	});
 
