@@ -321,7 +321,7 @@ export class Controller {
 					referrer: data.referrer,
 					body: data.body,
 					cache: data.cache,
-					clientId: data.clientId,
+					clientId: data.clientId ?? "",
 				});
 
 				return [
