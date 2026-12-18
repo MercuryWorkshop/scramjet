@@ -841,6 +841,9 @@ async function main() {
 
 		browser = await chromium.launch({
 			headless: process.env.HEADED !== "1",
+			// a Chromium other than playwright's pinned one, for what only a
+			// newer (or older) engine shows - e.g. RUNWAY_CHROMIUM=/usr/bin/chromium
+			executablePath: process.env.RUNWAY_CHROMIUM || undefined,
 		});
 	} else {
 		console.log("🧪 Direct tests only: skipping harness/browser startup\n");
