@@ -17,8 +17,7 @@ import { ScramjetClient } from "@client/index";
 import { Arguments, Returns, Type } from "@client/webidl";
 import { nodeClient, trustedString } from "@client/trustedtypes";
 import { rewriteHtml, unrewriteHtml } from "@rewriters/html";
-import { ForeignContext } from "@/shared/rewriters/html";
-import { isHtmlMimeType } from "@/shared/mime";
+import { ForeignContext, fragmentNeedsRewrite } from "@/shared/rewriters/html";
 import { mirroredAttributeName } from "@client/attributes";
 import { Array_indexOf, String, String_toLowerCase } from "@/shared/snapshot";
 
@@ -98,13 +97,18 @@ export default function (client: ScramjetClient, _self: Self) {
 		apisource: string,
 		foreignContext: ForeignContext
 	) =>
-		rewriteHtml(html, client.context, client.meta, {
-			loadScripts: false,
-			inline: true,
-			source: client.url.href,
-			apisource,
-			foreignContext,
-		});
+		// templates rendered into the page mostly carry nothing to rewrite,
+		// and parsing and reserializing them was most of what setting
+		// innerHTML cost
+		!fragmentNeedsRewrite(html, client.context)
+			? html
+			: rewriteHtml(html, client.context, client.meta, {
+					loadScripts: false,
+					inline: true,
+					source: client.url.href,
+					apisource,
+					foreignContext,
+				});
 
 	const serialize = (html: string, foreignContext: ForeignContext) =>
 		unrewriteHtml(html, foreignContext, client.context);
@@ -520,14 +524,29 @@ export default function (client: ScramjetClient, _self: Self) {
 		@Returns("Document")
 		parseFromString(string: string, type: DOMParserSupportedType): Document {
 			const html = String(string);
-			const mime = String(type);
-			const isHtml = isHtmlMimeType(mime);
+			// converted once, as the IDL enum is: a value whose string changes
+			// between conversions must not pick one parser here and another in
+			// the browser
+			// `String()` would render a Symbol where the IDL conversion throws
+			// for it: let the browser say so
+			if (typeof type === "symbol") return super.parseFromString(html, type);
+			const mime = String(type) as DOMParserSupportedType;
+			// the enum takes exactly this spelling for HTML; anything else the
+			// browser parses as XML or refuses. Compared as is, not through a
+			// helper that calls string methods the page can replace
+			const isHtml = mime === "text/html";
+
+			// HTML only: an XML document's DTD can spell a name out with
+			// character references, which the scan would not see
+			if (isHtml && !fragmentNeedsRewrite(html, client.context)) {
+				return super.parseFromString(html, mime);
+			}
 
 			// malformed XML is the browser's to report: the rewriter's parse
 			// would repair it on the way through, and the page would never see
 			// its `<parsererror>`
 			if (!isHtml) {
-				const original = super.parseFromString(html, type);
+				const original = super.parseFromString(html, mime);
 				if (new client.native.Document(original).querySelector("parsererror")) {
 					return original;
 				}
@@ -541,7 +560,7 @@ export default function (client: ScramjetClient, _self: Self) {
 					apisource: "DOMParser.prototype.parseFromString",
 					...(isHtml ? { scriptingEnabled: false } : { xmlMode: true }),
 				}),
-				type
+				mime
 			);
 		}
 	});
