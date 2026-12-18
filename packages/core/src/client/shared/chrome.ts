@@ -79,6 +79,8 @@ export default function (client: ScramjetClient, self: any) {
 
 	// Navigation API (not chrome only but it's really annoying to implement)
 	del("navigation");
+	del("Navigation");
+	del("NavigationPrecommitController");
 	del("NavigateEvent");
 	del("NavigationActivation");
 	del("NavigationCurrentEntryChangeEvent");
