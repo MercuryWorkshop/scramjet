@@ -123,6 +123,9 @@ export async function rewriteBody(
  */
 const SNIFF_BYTES = 1024;
 
+/** the most of a document {@link streamHtml} rewrites in one go */
+const REWRITE_SLICE = 65536;
+
 /**
  * A document's body, rewritten as it arrives.
  *
@@ -162,16 +165,30 @@ async function streamHtml(
 		return rewriter.write(decoder.decode(all, { stream: true }));
 	};
 
+	// what is left of a chunk too big to rewrite at once
+	let rest: Uint8Array | undefined;
+
 	/** the next piece of output, or the last */
 	const next = async (): Promise<{ text: string; done: boolean }> => {
 		try {
 			for (;;) {
-				const { done, value } = await reader.read();
+				let done = false;
+				let value = rest;
+				rest = undefined;
+				if (!value) ({ done, value } = await reader.read());
+				// A body that arrives all at once - from a cache - is still
+				// rewritten a slice per pull. The page is parsed on the thread
+				// that rewrites it, and one rewrite of a whole document holds
+				// its parser, and its first paint, until the last byte is done.
+				if (value && value.length > REWRITE_SLICE) {
+					rest = value.subarray(REWRITE_SLICE);
+					value = value.subarray(0, REWRITE_SLICE);
+				}
 				const text = done
 					? (decoder ? "" : startDecoding()) +
 						rewriter.write(decoder!.decode()) +
 						rewriter.end()
-					: decode(value);
+					: decode(value!);
 				if (text || done) return { text, done };
 			}
 		} catch (e) {
