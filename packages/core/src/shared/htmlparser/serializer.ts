@@ -19,6 +19,7 @@ import {
 	RegExp_exec,
 	String,
 	String_charCodeAt,
+	String_fromCharCode,
 	String_codePointAt,
 	String_indexOf,
 	String_slice,
@@ -129,10 +130,12 @@ function getEscaper(
  * @param data String to escape.
  */
 export const escapeAttribute: (data: string) => string = getEscaper(
-	/["&\u00A0]/g,
+	/["&<>\u00A0]/g,
 	new SafeMap([
 		[34, "&quot;"],
 		[38, "&amp;"],
+		[60, "&lt;"],
+		[62, "&gt;"],
 		[160, "&nbsp;"],
 	])
 );
@@ -289,7 +292,7 @@ function formatAttributes(
 	attributes: { [name: string]: unknown },
 	xmlMode: XmlMode
 ) {
-	const encode = xmlMode ? encodeXML : escapeAttribute;
+	const encode = xmlMode === true ? encodeXML : escapeAttribute;
 
 	const keys = Object_keys(attributes);
 	let output = "";
@@ -408,21 +411,62 @@ const foreignModeIntegrationPoints = new SafeSet([
 ]);
 
 const foreignElements = new SafeSet(["svg", "math"]);
+const svgIntegrationPoints = new SafeSet(["foreignObject", "desc", "title"]);
+const mathIntegrationPoints = new SafeSet(["mi", "mo", "mn", "ms", "mtext"]);
+
+/**
+ * `<name attrs>` alone, as the HTML serializer would write it: for a start tag
+ * spliced back into markup the browser parses itself, which fixes up foreign
+ * names and implies the rest.
+ */
+export function renderStartTag(element: Element, selfClosing = false) {
+	const attribs = formatAttributes(element.attribs, false);
+	return `<${element.name}${attribs ? " " + attribs : ""}${selfClosing ? "/>" : ">"}`;
+}
+
+/**
+ * Whether the children of an element are parsed as HTML though it is in SVG
+ * or MathML. With the namespace the parser gave it, only in its own
+ * namespace, and `annotation-xml` by its encoding; without, by name.
+ */
+function isIntegrationPoint(element: Element): boolean {
+	const ns = element.namespace;
+	if (ns === undefined) return foreignModeIntegrationPoints.has(element.name);
+	if (ns === "svg") return svgIntegrationPoints.has(element.name);
+	if (ns !== "math") return false;
+	if (mathIntegrationPoints.has(element.name)) return true;
+	if (element.name !== "annotation-xml") return false;
+	const encoding = element.attribs.encoding;
+	if (encoding === undefined) return false;
+	let lower = "";
+	for (let i = 0; i < encoding.length; i++) {
+		const c = String_charCodeAt(encoding, i);
+		lower += String_fromCharCode(c >= 0x41 && c <= 0x5a ? c + 0x20 : c);
+	}
+	return lower === "text/html" || lower === "application/xhtml+xml";
+}
 
 function renderTag(element: Element, xmlMode: XmlMode) {
 	// Handle SVG / MathML in HTML
 	if (xmlMode === "foreign") {
-		/* Fix up mixed-case element names */
-		element.name = elementNames.get(element.name) ?? element.name;
-		/* Exit foreign mode at integration points */
-		if (
-			element.parent &&
-			foreignModeIntegrationPoints.has((element.parent as Element).name)
-		) {
+		if (element.namespace === "html") {
+			// one that left foreign content
 			xmlMode = false;
+		} else {
+			/* Fix up mixed-case element names */
+			element.name = elementNames.get(element.name) ?? element.name;
+			/* Exit foreign mode at integration points */
+			if (element.parent && isIntegrationPoint(element.parent as Element)) {
+				xmlMode = false;
+			}
 		}
 	}
-	if (!xmlMode && foreignElements.has(element.name)) {
+	if (
+		!xmlMode &&
+		(element.namespace !== undefined
+			? element.namespace !== "html"
+			: foreignElements.has(element.name))
+	) {
 		xmlMode = "foreign";
 	}
 
@@ -433,8 +477,9 @@ function renderTag(element: Element, xmlMode: XmlMode) {
 		tag += ` ${attribs}`;
 	}
 
-	// In XML mode or foreign mode, childless elements self-close
-	if (element.children.length === 0 && xmlMode) {
+	// In XML mode, childless elements self-close. The HTML serializer writes an
+	// end tag for them, in SVG and MathML too
+	if (element.children.length === 0 && xmlMode === true) {
 		tag += "/>";
 	} else {
 		tag += ">";
@@ -460,7 +505,7 @@ function renderText(element: Text, xmlMode: XmlMode) {
 			unencodedElements.has((element.parent as Element).name)
 		)
 	) {
-		data = xmlMode ? encodeXML(data) : escapeText(data);
+		data = xmlMode === true ? encodeXML(data) : escapeText(data);
 	}
 
 	return data;

@@ -197,10 +197,11 @@ describe("Scramjet parser options", () => {
 			startingForeignContext: "svg",
 		});
 		// SVG casing is applied, self-closing is honoured, and <script> isn't
-		// raw text in foreign content
+		// raw text in foreign content; <b> leaves it, as Chrome's does
 		expect(shape(svg)).toEqual([
 			["clipPath", {}, []],
-			["script", {}, [["b", {}, [["#text", "x"]]]]],
+			["script", {}, []],
+			["b", {}, [["#text", "x"]]],
 		]);
 
 		const math = parseDocument("<mrow/><x/>", {

@@ -18,6 +18,10 @@ const html = (markup: string) => render(parseDocument(markup));
 const xml = (markup: string) =>
 	render(parseDocument(markup, { xmlMode: true }), true);
 
+/** Self-closed tags written out with an end tag, as the HTML serializer does. */
+const endTags = (markup: string) =>
+	markup.replace(/<(\w+)([^>]*)\/>/g, "<$1$2></$1>");
+
 describe("render DOM parsed with htmlparser2", () => {
 	describe("(html)", () => {
 		it("should handle double quotes within single quoted attributes properly", () => {
@@ -30,7 +34,7 @@ describe("render DOM parsed with htmlparser2", () => {
 		it("should escape entities to utf8 if requested", () => {
 			const markup = '<a href="a < b &quot; & c">& " &lt; &gt;</a>';
 			expect(html(markup)).toStrictEqual(
-				'<a href="a < b &quot; &amp; c">&amp; " &lt; &gt;</a>'
+				'<a href="a &lt; b &quot; &amp; c">&amp; " &lt; &gt;</a>'
 			);
 		});
 
@@ -105,15 +109,15 @@ describe("render DOM parsed with htmlparser2", () => {
 			expect(html(markup)).toStrictEqual(markup);
 		});
 
-		it("should render childless SVG nodes with a closing slash in HTML mode", () => {
+		it("should render childless SVG nodes with an end tag in HTML mode", () => {
 			const markup =
 				'<svg><circle x="12" y="12"/><path d="123M"/><polygon points="60,20 100,40 100,80 60,100 20,80 20,40"/></svg>';
-			expect(html(markup)).toStrictEqual(markup);
+			expect(html(markup)).toStrictEqual(endTags(markup));
 		});
 
-		it("should render childless MathML nodes with a closing slash in HTML mode", () => {
+		it("should render childless MathML nodes with an end tag in HTML mode", () => {
 			const markup = "<math><infinity/></math>";
-			expect(html(markup)).toStrictEqual(markup);
+			expect(html(markup)).toStrictEqual(endTags(markup));
 		});
 
 		it("should allow SVG elements to have children", () => {
@@ -124,31 +128,31 @@ describe("render DOM parsed with htmlparser2", () => {
 
 		it("should not include extra whitespace in SVG self-closed elements", () => {
 			const markup = '<svg><image href="x.png"/>     </svg>';
-			expect(html(markup)).toStrictEqual(markup);
+			expect(html(markup)).toStrictEqual(endTags(markup));
 		});
 
 		it("should fix-up bad nesting in SVG in HTML mode", () => {
 			const markup = '<svg><g><image href="x.png"></svg>';
 			expect(html(markup)).toStrictEqual(
-				'<svg><g><image href="x.png"/></g></svg>'
+				'<svg><g><image href="x.png"></image></g></svg>'
 			);
 		});
 
 		it("should preserve XML prefixed attributes on inline SVG nodes in HTML mode", () => {
 			const markup =
 				'<svg><text id="t" xml:lang="fr">Bonjour</text><use xlink:href="#t"/></svg>';
-			expect(html(markup)).toStrictEqual(markup);
+			expect(html(markup)).toStrictEqual(endTags(markup));
 		});
 
 		it("should handle mixed-case SVG content in HTML mode", () => {
 			const markup = '<svg viewBox="0 0 8 8"><radialGradient/></svg>';
-			expect(html(markup)).toStrictEqual(markup);
+			expect(html(markup)).toStrictEqual(endTags(markup));
 		});
 
 		it("should render HTML content in SVG foreignObject in HTML mode", () => {
 			const markup =
 				'<svg><foreignObject requiredFeatures=""><img src="test.png" viewbox="">text<svg viewBox="0 0 8 8"><circle r="3"/></svg></foreignObject></svg>';
-			expect(html(markup)).toStrictEqual(markup);
+			expect(html(markup)).toStrictEqual(endTags(markup));
 		});
 
 		it("should render iframe nodes with a closing tag in HTML mode", () => {

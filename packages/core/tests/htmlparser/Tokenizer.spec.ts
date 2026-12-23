@@ -1,5 +1,6 @@
 // Ported from htmlparser2 v12.0.0 (src/Tokenizer.spec.ts), unchanged apart
-// from the imports. The snapshot file is upstream's, verbatim.
+// from the imports and leaving scramjet's own optional hooks out of the log.
+// The snapshot file is upstream's, verbatim.
 import { describe, expect, it } from "vitest";
 import Tokenizer, {
     type Callbacks,
@@ -18,6 +19,14 @@ function tokenize(
                 get(target, property) {
                     if (property === "isInForeignContext") {
                         return target.isInForeignContext;
+                    }
+                    // Scramjet: its own optional hooks aren't upstream's events
+                    if (
+                        property === "onclosetagend" ||
+                        property === "isCdataAllowed" ||
+                        property === "isInFrameset"
+                    ) {
+                        return undefined;
                     }
                     return (...values: unknown[]) =>
                         log.push([property, ...values]);

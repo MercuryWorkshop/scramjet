@@ -47,6 +47,10 @@ export function getEventCollector(
                 // Don't collect event
                 break;
             }
+            case "onclosetagend": {
+                // Scramjet's own hook; not one of upstream's events
+                break;
+            }
             default: {
                 const last = events[events.length - 1];
 

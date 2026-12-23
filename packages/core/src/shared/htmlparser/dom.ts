@@ -17,7 +17,7 @@ import {
 	Array_unshift,
 	Object_setPrototypeOf,
 } from "../snapshot";
-import type { Handler } from "./Parser";
+import type { Handler, Parser } from "./Parser";
 import {
 	type NullRecord,
 	type NullArray,
@@ -130,6 +130,11 @@ export class Element extends NodeWithChildren {
 	readonly type = ElementType.Tag;
 	/** Attribute names to values. No prototype, so `name in attribs` is exact. */
 	readonly attribs: NullRecord<string>;
+	/**
+	 * The namespace the parser put it in. Unset on one built by hand, which
+	 * is taken by its name, as before.
+	 */
+	namespace?: "html" | "svg" | "math";
 
 	constructor(
 		public name: string,
@@ -180,8 +185,15 @@ export class DomBuilder implements Partial<Handler> {
 		Array_pop(this.tagStack);
 	}
 
+	private parser: Parser | null = null;
+
+	onparserinit(parser: Parser): void {
+		this.parser = parser;
+	}
+
 	onopentag(name: string, attribs: NullRecord<string>): void {
 		const element = new Element(name, attribs);
+		if (this.parser) element.namespace = this.parser.elementNamespace;
 		this.addNode(element);
 		Array_push(this.tagStack, element);
 	}
