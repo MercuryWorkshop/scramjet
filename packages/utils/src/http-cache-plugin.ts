@@ -239,35 +239,22 @@ function strippedHeadersFromStored(stored: Response): Headers {
 async function rebuildBareResponseWithBuffer(
 	bare: BareResponse
 ): Promise<{ replacement: BareResponse; bodyBuffer: ArrayBuffer | null }> {
-	const status = bare.status;
-	const isNullBody = NULL_BODY_STATUSES.has(status);
-
-	const headers = nativeHeadersFromRaw(bare.rawHeaders);
-
-	if (isNullBody) {
-		return {
-			replacement: BareResponse.fromNativeResponse(
-				new Response(null, {
-					status,
-					statusText: bare.statusText,
-					headers,
-				})
-			),
-			bodyBuffer: null,
-		};
-	}
-
-	const buf = await bare.arrayBuffer();
-	return {
-		replacement: BareResponse.fromNativeResponse(
-			new Response(buf, {
-				status,
-				statusText: bare.statusText,
-				headers,
-			})
-		),
-		bodyBuffer: buf,
-	};
+	const bodyBuffer = NULL_BODY_STATUSES.has(bare.status)
+		? null
+		: await bare.arrayBuffer();
+	const replacement = new BareResponse(bodyBuffer, {
+		status: bare.status,
+		statusText: bare.statusText,
+		headers: nativeHeadersFromRaw(bare.rawHeaders),
+	});
+	replacement.url = bare.url;
+	replacement.redirected = bare.redirected;
+	// Native Response headers filter Set-Cookie and can combine repeated fields.
+	replacement.rawHeaders = bare.rawHeaders.map(([name, value]) => [
+		name,
+		value,
+	]);
+	return { replacement, bodyBuffer };
 }
 
 /**
