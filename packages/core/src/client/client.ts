@@ -29,6 +29,7 @@ import {
 import { iswindow } from "./entry";
 import { SingletonBox } from "./singletonbox";
 import { AttributeLayer } from "./attributes";
+import { rewriteJs } from "@rewriters/js";
 import { TextLayer } from "./text";
 import { ScramjetConfig } from "@/types";
 import { Tap } from "@/Tap";
@@ -43,8 +44,11 @@ import {
 	String_fromCharCode,
 	Reflect_ownKeys,
 	Reflect_apply,
+	Reflect_get,
+	Reflect_set,
 	Reflect_construct,
 	Object_getOwnPropertyDescriptor,
+	Object_hasOwn,
 	Object_defineProperty,
 	Object_defineProperties,
 	Math_random,
@@ -355,6 +359,108 @@ function findBox(global: Window, seen: Window[]): SingletonBox | null {
  */
 export const GlobalScope = class {} as unknown as typeof Window;
 
+/** the longest URL {@link ScramjetClient.unrewriteUrl} remembers */
+const UNREWRITTEN_URL_MAX = 2048;
+/** how much, in characters, one remembered evaluated string may take up */
+const EVALUATED_ENTRY_MAX = 256 * 1024;
+/** and all of a client's, before it starts over */
+const EVALUATED_TOTAL_MAX = 2 * 1024 * 1024;
+
+/** what a `client.native` view wraps */
+// eslint-disable-next-line scramjet-core/no-globals -- evaluated at load
+const VIEW_TARGET = Symbol("native view target");
+
+/**
+ * The class behind `client.native[name]`: `new View(object).member` reads,
+ * writes or calls `name`'s native member on `object`.
+ *
+ * A view is a plain object, and its members live on one prototype per class,
+ * each defined the first time anything asks for it - by the proxy at the
+ * bottom of the chain, which is only ever reached for a member not defined
+ * yet, and throws for one the interface does not have. A method is handed
+ * out bound to the view's object, so it can be taken off and called later.
+ */
+function nativeView(
+	prototype: string,
+	descriptors: Record<string | symbol, PropertyDescriptor>
+) {
+	const members = Object_create(null);
+	const define = (key: string | symbol): boolean => {
+		const desc = descriptors[key as string];
+		if (!desc) return false;
+		// only the fields it has: one it lacks would be read off
+		// `Object.prototype`, where a page's getter is called with the
+		// descriptor - and the raw native in it - as its receiver
+		const fn = Object_hasOwn(desc, "value") ? desc.value : undefined;
+		const get = Object_hasOwn(desc, "get") ? desc.get : undefined;
+		const set = Object_hasOwn(desc, "set") ? desc.set : undefined;
+		Object_defineProperty(members, key, {
+			// defining reads the fields left out off the prototype too
+			__proto__: null,
+			get:
+				typeof fn === "function"
+					? function (this: any) {
+							const object = this[VIEW_TARGET];
+							// constructible as well: `new global.EvalError(...)` builds
+							// the native one
+							return function (...args: any[]) {
+								return new.target
+									? Reflect_construct(fn, args)
+									: Reflect_apply(fn, object, args);
+							};
+						}
+					: get
+						? function (this: any) {
+								return Reflect_apply(get, this[VIEW_TARGET], []);
+							}
+						: () => undefined,
+			set: set
+				? function (this: any, value: any) {
+						Reflect_apply(set, this[VIEW_TARGET], [value]);
+					}
+				: () => {
+						throw new Error(
+							`No native setter ${String(key)} found for ${prototype}`
+						);
+					},
+		} as PropertyDescriptor);
+		return true;
+	};
+	Object_setPrototypeOf(
+		members,
+		new Proxy(Object_create(null), {
+			get(_target, key, receiver) {
+				if (!define(key)) {
+					throw new Error(
+						`No native method|getter ${String(key)} found for ${prototype}`
+					);
+				}
+				return Reflect_get(members, key, receiver);
+			},
+			set(_target, key, value, receiver) {
+				if (!define(key)) {
+					throw new Error(
+						`No native setter ${String(key)} found for ${prototype}`
+					);
+				}
+				return Reflect_set(members, key, value, receiver);
+			},
+		})
+	);
+	// a writable slot for the target, so the assignment below makes an own
+	// property on the view without reaching the proxy
+	Object_defineProperty(members, VIEW_TARGET, {
+		__proto__: null,
+		value: null,
+		writable: true,
+	} as PropertyDescriptor);
+	const View = function (this: any, object: any) {
+		this[VIEW_TARGET] = object;
+	} as unknown as new (object: any) => any;
+	View.prototype = members;
+	return View;
+}
+
 /**
  * https://html.spec.whatwg.org/multipage/urls-and-fetching.html#matches-about:blank -
  * a fragment is allowed on either, and a query on about:blank but not on
@@ -439,45 +545,7 @@ export class ScramjetClient {
 				if (!descriptors) {
 					throw new Error(`No native descriptors found for ${prototype}`);
 				}
-				const nativeClass = class {
-					constructor(object: any) {
-						return new Proxy(
-							{},
-							{
-								get(_target, method: string) {
-									const desc = descriptors[method];
-									if (!desc) {
-										throw new Error(
-											`No native method|getter ${method.toString()} found for ${prototype}`
-										);
-									}
-									if (typeof desc.value === "function") {
-										const fn = desc.value;
-
-										return new Proxy(fn, {
-											apply: (_t, _thisArg, args) =>
-												Reflect_apply(fn, object, args),
-										});
-									} else if (desc.get) {
-										// not `desc.get.call`: that looks `call` up on
-										// Function.prototype, which the page can replace
-										return Reflect_apply(desc.get, object, []);
-									}
-								},
-								set(_target, method: string, value: any) {
-									const desc = descriptors[method];
-									if (!desc || !desc.set) {
-										throw new Error(
-											`No native setter ${method.toString()} found for ${prototype}`
-										);
-									}
-									Reflect_apply(desc.set, object, [value]);
-									return true;
-								},
-							}
-						);
-					}
-				};
+				const nativeClass = nativeView(prototype, descriptors);
 				this.nativeClasses.set(prototype, nativeClass);
 				return nativeClass;
 			},
@@ -2014,8 +2082,70 @@ return { apply, construct };
 		return rewriteUrl(url, this.context, this.meta, options);
 	}
 
+	/** what {@link rewriteEvaluated} has rewritten, by all it depends on */
+	private evaluated = new _Map<string, string>();
+	private evaluatedSize = 0;
+
+	/**
+	 * The rewrite of a string this realm is about to evaluate itself: `eval`,
+	 * `Function`, a timer's string. Pages evaluate the same few over and over.
+	 *
+	 * Only for those. A rewritten script carries the ID it registers its realm
+	 * under, so one that may run in another realm - a script element's text,
+	 * an event handler attribute - needs a rewrite of its own.
+	 */
+	rewriteEvaluated(js: string, source: string): string {
+		const { meta } = this;
+		const key =
+			source +
+			"\0" +
+			meta.base.href +
+			"\0" +
+			(meta.initiatorOrigin ?? meta.origin.origin) +
+			"\0" +
+			js;
+		let rewritten = this.evaluated.get(key);
+		if (rewritten === undefined) {
+			rewritten = rewriteJs(
+				js,
+				source,
+				this.context,
+				meta,
+				false,
+				this
+			) as string;
+			const size = key.length + rewritten.length;
+			// a failed rewrite can come back as the source itself, and may not
+			// fail the next time
+			if (rewritten !== js && size <= EVALUATED_ENTRY_MAX) {
+				if (this.evaluatedSize + size > EVALUATED_TOTAL_MAX) {
+					this.evaluated.clear();
+					this.evaluatedSize = 0;
+				}
+				this.evaluatedSize += size;
+				this.evaluated.set(key, rewritten);
+			}
+		}
+
+		return rewritten;
+	}
+
+	/** recent {@link unrewriteUrl} answers: a pure function of the URL */
+	private unrewritten = new _Map<string, string>();
+
 	unrewriteUrl(url: string | URL): string {
-		return unrewriteUrl(url, this.context);
+		url = String(url);
+		// not worth holding on to: a data URL can be megabytes
+		if (url.length > UNREWRITTEN_URL_MAX)
+			return unrewriteUrl(url, this.context);
+		let site = this.unrewritten.get(url);
+		if (site === undefined) {
+			site = unrewriteUrl(url, this.context);
+			if (this.unrewritten.size >= 256) this.unrewritten.clear();
+			this.unrewritten.set(url, site);
+		}
+
+		return site;
 	}
 
 	/**

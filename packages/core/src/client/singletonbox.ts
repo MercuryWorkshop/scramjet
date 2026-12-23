@@ -79,6 +79,22 @@ export class SingletonBox {
 	attributeMapTargets: _WeakMap<NamedNodeMap, NamedNodeMap> = new _WeakMap();
 
 	/**
+	 * The page's own `Attr` for a stripped attribute it inserted as a node.
+	 *
+	 * A rule that strips an attribute leaves only its mirror in the document,
+	 * so the node the page handed to `setAttributeNode` can never really be
+	 * attached - and the page expects `ownerElement` and `getAttributeNode` to
+	 * go on answering with it. It is recorded here instead, and every member
+	 * that would answer with the mirror's node answers with it. Keyed by
+	 * element, then by name; the reverse map is for `ownerElement`.
+	 *
+	 * Shared because the node and the element can be from different realms,
+	 * and either one's members can be the ones asked.
+	 */
+	attributeStandIns: _WeakMap<Element, _Map<string, Attr>> = new _WeakMap();
+	attributeStandInOwners: _WeakMap<Attr, Element> = new _WeakMap();
+
+	/**
 	 * Each element's [[CryptographicNonce]] - what the `nonce` IDL attribute
 	 * answers with. Kept apart from the content attribute because the spec
 	 * does: writing `el.nonce` changes only the slot, and a page reading

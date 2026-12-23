@@ -1,6 +1,5 @@
-import { rewriteJs } from "@rewriters/js";
 import { GlobalScope, ScramjetClient } from "@client/index";
-import { String, TextDecoder_decode, Reflect_apply } from "@/shared/snapshot";
+import { String, Reflect_apply } from "@/shared/snapshot";
 import { Arguments, Returns } from "@client/webidl";
 
 export default function (client: ScramjetClient, _self: Self) {
@@ -20,21 +19,19 @@ export default function (client: ScramjetClient, _self: Self) {
 		return call;
 	};
 
-	const rewriteHandler = (handler: TimerHandler): TimerHandler => {
+	// a string is evaluated in the realm the timer is set on, which can be
+	// another's: `setTimeout.call(frame, "...")`
+	const rewriteHandler = (
+		handler: TimerHandler,
+		receiver: any
+	): TimerHandler => {
 		if (typeof handler === "function") return handler;
+		const evaluator = client.box.globals.get(receiver) ?? client;
 
-		const rewritten = rewriteJs(
+		return evaluator.rewriteEvaluated(
 			String(handler),
-			"(setTimeout string eval)",
-			client.context,
-			client.meta,
-			false,
-			client
+			"(setTimeout string eval)"
 		);
-
-		return typeof rewritten === "string"
-			? rewritten
-			: TextDecoder_decode(rewritten);
 	};
 
 	// https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers
@@ -54,7 +51,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			return Reflect_apply(
 				new client.native.window(this).setTimeout,
 				null,
-				timerArguments(rewriteHandler(handler), timeout, args)
+				timerArguments(rewriteHandler(handler, this), timeout, args)
 			);
 		}
 
@@ -68,7 +65,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			return Reflect_apply(
 				new client.native.window(this).setInterval,
 				null,
-				timerArguments(rewriteHandler(handler), timeout, args)
+				timerArguments(rewriteHandler(handler, this), timeout, args)
 			);
 		}
 	});

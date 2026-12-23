@@ -24,7 +24,7 @@
 
 import { ScramjetClient } from "@client/index";
 import { Arguments, Returns, Type, idlUSVString } from "@client/webidl";
-import { frozenBaseUrl, unrewriteUrl } from "@rewriters/url";
+import { frozenBaseUrl } from "@rewriters/url";
 import { XLINK_NAMESPACE } from "@client/attributes";
 import { nodeClient, trustedString } from "@client/trustedtypes";
 import {
@@ -47,7 +47,7 @@ export default function (client: ScramjetClient, self: Self) {
 	 */
 	const siteUrl = (url: string): string =>
 		String_startsWith(url, client.context.prefix.href)
-			? unrewriteUrl(url, client.context)
+			? client.unrewriteUrl(url)
 			: url;
 
 	/**
@@ -142,7 +142,7 @@ export default function (client: ScramjetClient, self: Self) {
 			String_startsWith(native, client.context.prefix.href) &&
 			native === new client.native.Document(owner).URL
 		) {
-			const site = unrewriteUrl(native, client.context);
+			const site = client.unrewriteUrl(native);
 			if (isAbsolute(site)) return site;
 		}
 

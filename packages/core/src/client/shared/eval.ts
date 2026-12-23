@@ -1,4 +1,3 @@
-import { rewriteJs } from "@rewriters/js";
 import { ScramjetClient } from "@client/index";
 import { Object_defineProperty } from "@/shared/snapshot";
 import { isTrustedScript, trustedEvalString } from "@client/trustedtypes";
@@ -15,16 +14,7 @@ export default function (client: ScramjetClient, self: Self) {
 			js = trustedEvalString(client, js);
 			assertEvalAllowed(client);
 
-			const rewritten = rewriteJs(
-				js,
-				"(direct eval proxy)",
-				client.context,
-				client.meta,
-				false,
-				client
-			);
-
-			return rewritten;
+			return client.rewriteEvaluated(js, "(direct eval proxy)");
 		},
 		writable: false,
 		configurable: false,
@@ -42,16 +32,7 @@ export function createIndirectEval(client: ScramjetClient) {
 			js = trustedEvalString(client, js);
 			assertEvalAllowed(client);
 
-			return indirection(
-				rewriteJs(
-					js,
-					"(indirect eval proxy)",
-					client.context,
-					client.meta,
-					false,
-					client
-				) as string
-			);
+			return indirection(client.rewriteEvaluated(js, "(indirect eval proxy)"));
 		},
 	});
 	client.box.unproxy.set(proxy, client.global.eval);

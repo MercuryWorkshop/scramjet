@@ -38,7 +38,6 @@ import {
 import { rewriteJs } from "@rewriters/js";
 import {
 	_Map,
-	_WeakMap,
 	Array_indexOf,
 	Reflect_apply,
 	String,
@@ -47,6 +46,9 @@ import {
 	String_startsWith,
 	String_substring,
 	String_toLowerCase,
+	String_slice,
+	Object_keys,
+	Object_create,
 	drain,
 } from "@/shared/snapshot";
 
@@ -183,6 +185,36 @@ function hasUppercase(name: string): boolean {
 	return false;
 }
 
+let mirrorable: Record<string, true> | undefined;
+
+/**
+ * Whether an attribute named `qualifiedName` can have a mirror: only one a
+ * rule or an event handler rewrites does, under its own name or - through
+ * `setAttributeNS` - under another prefix. Every other read skips looking
+ * for one.
+ */
+function mayBeMirrored(qualifiedName: string): boolean {
+	if (!mirrorable) {
+		const names: Record<string, true> = Object_create(null);
+		for (let i = 0; i < htmlRules.length; i++) {
+			const keys = Object_keys(htmlRules[i]);
+			for (let j = 0; j < keys.length; j++) {
+				const key = String_toLowerCase(keys[j]);
+				const colon = String_indexOf(key, ":");
+				names[colon === -1 ? key : String_slice(key, colon + 1)] = true;
+			}
+		}
+		for (let i = 0; i < eventAttributes.length; i++)
+			names[eventAttributes[i]] = true;
+		mirrorable = names;
+	}
+	const colon = String_indexOf(qualifiedName, ":");
+	const local =
+		colon === -1 ? qualifiedName : String_slice(qualifiedName, colon + 1);
+
+	return mirrorable[String_toLowerCase(local)] === true;
+}
+
 /** What a rule does to one attribute value; null means "remove the attribute". */
 export type AttributeRewriter = (value: string) => string | null;
 
@@ -205,19 +237,6 @@ export class AttributeLayer {
 		remove(element: Element, name: string): void;
 		has(element: Element, name: string): boolean;
 	};
-
-	/**
-	 * The page's own `Attr` for a stripped attribute it inserted as a node.
-	 *
-	 * A rule that strips an attribute leaves only its mirror in the document,
-	 * so the node the page handed to `setAttributeNode` can never really be
-	 * attached - and the page expects `ownerElement` and `getAttributeNode` to
-	 * go on answering with it. It is recorded here instead, and every member
-	 * that would answer with the mirror's node answers with it. Keyed by
-	 * element, then by name; the reverse map is for `ownerElement`.
-	 */
-	private readonly standIns = new _WeakMap<Element, _Map<string, Attr>>();
-	private readonly standInOwners = new _WeakMap<Attr, Element>();
 
 	constructor(private readonly client: ScramjetClient) {
 		this.raw = {
@@ -264,8 +283,10 @@ export class AttributeLayer {
 	get(element: Element, qualifiedName: string): string | null {
 		if (isInternalAttribute(qualifiedName)) return null;
 
-		const mirror = this.raw.get(element, mirrorAttributeName(qualifiedName));
-		if (mirror !== null) return mirror;
+		if (mayBeMirrored(qualifiedName)) {
+			const mirror = this.raw.get(element, mirrorAttributeName(qualifiedName));
+			if (mirror !== null) return mirror;
+		}
 
 		return this.raw.get(element, qualifiedName);
 	}
@@ -276,7 +297,8 @@ export class AttributeLayer {
 
 		return (
 			this.raw.has(element, qualifiedName) ||
-			this.raw.has(element, mirrorAttributeName(qualifiedName))
+			(mayBeMirrored(qualifiedName) &&
+				this.raw.has(element, mirrorAttributeName(qualifiedName)))
 		);
 	}
 
@@ -472,7 +494,7 @@ export class AttributeLayer {
 
 	/** The page's `Attr` standing in for the stripped attribute `name`, or null. */
 	standIn(element: Element, name: string): Attr | null {
-		const map = this.standIns.get(element);
+		const map = this.client.box.attributeStandIns.get(element);
 		const attr = map?.get(name);
 		if (!map || !attr) return null;
 
@@ -483,7 +505,7 @@ export class AttributeLayer {
 			!this.raw.has(element, mirrorAttributeName(name))
 		) {
 			map.delete(name);
-			this.standInOwners.delete(attr);
+			this.client.box.attributeStandInOwners.delete(attr);
 
 			return null;
 		}
@@ -498,8 +520,8 @@ export class AttributeLayer {
 		attr: Attr,
 		value: string | null
 	) {
-		this.standIns.get(element)?.delete(name);
-		this.standInOwners.delete(attr);
+		this.client.box.attributeStandIns.get(element)?.delete(name);
+		this.client.box.attributeStandInOwners.delete(attr);
 		if (value !== null) this.setAttrValue(attr, value);
 	}
 
@@ -740,7 +762,7 @@ export class AttributeLayer {
 		const owner = this.nativeOwner(attr);
 		if (owner) return owner;
 
-		const element = this.standInOwners.get(attr);
+		const element = this.client.box.attributeStandInOwners.get(attr);
 
 		return element && this.standIn(element, this.attrName(attr)) === attr
 			? element
@@ -866,14 +888,14 @@ export class AttributeLayer {
 
 		this.raw.set(element, mirrorAttributeName(name), value);
 
-		let map = this.standIns.get(element);
+		let map = this.client.box.attributeStandIns.get(element);
 		if (!map) {
 			map = new _Map<string, Attr>();
-			this.standIns.set(element, map);
+			this.client.box.attributeStandIns.set(element, map);
 		}
 		if (previous) this.release(element, name, previous, old);
 		map.set(name, attr);
-		this.standInOwners.set(attr, element);
+		this.client.box.attributeStandInOwners.set(attr, element);
 
 		this.changed(element, name, value);
 		this.reactStripped(element, name, old, value);

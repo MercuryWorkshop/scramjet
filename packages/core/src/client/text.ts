@@ -553,7 +553,17 @@ export class TextLayer {
 		// it, and this is the read path of every `textContent` in the document
 		if (parent.childElementCount === 0) return false;
 
-		return !!parent.querySelector("script,style");
+		// an element's collections are cached by the browser, and their lengths
+		// with them until the subtree changes, where a selector walks the whole
+		// subtree on every read that finds nothing. a fragment has none. by local
+		// name, as the selector goes: `svg:style` is one too
+		if (what === DOCUMENT_FRAGMENT_NODE)
+			return !!parent.querySelector("script,style");
+
+		return (
+			parent.getElementsByTagNameNS("*", "script").length > 0 ||
+			parent.getElementsByTagNameNS("*", "style").length > 0
+		);
 	}
 
 	/**
