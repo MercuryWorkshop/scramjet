@@ -19,6 +19,11 @@ export function setWasm(u8: Uint8Array | ArrayBuffer) {
 	wasm_u8 = ArrayBuffer_isView(u8) ? u8 : new _Uint8Array(u8);
 }
 
+/** the rewriter's own bytes, once it has been handed them */
+export function rewriterWasm(): Uint8Array | undefined {
+	return wasm_u8;
+}
+
 const MAGIC = "\0asm".split("").map((x) => x.charCodeAt(0));
 
 let initialized = false;
