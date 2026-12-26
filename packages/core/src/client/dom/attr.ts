@@ -47,7 +47,7 @@ import {
  * that "01", " 1" and "1e0" stay ordinary property names the way they do on an
  * array. Round-tripping the number back to a string is what tests that.
  */
-function indexOf(prop: string | symbol): number {
+export function indexOf(prop: string | symbol): number {
 	if (typeof prop !== "string") return -1;
 
 	const index = Number(prop);
@@ -240,6 +240,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			},
 		});
 		client.box.attributeMapTargets.set(wrapper, map);
+		client.box.receiverTargets.set(wrapper, map);
 
 		return wrapper;
 	};

@@ -1017,9 +1017,12 @@ return { apply, construct };
 						// wrong one is refused only after `validate` has converted
 						// the arguments, which can run page code. See #117
 						//
-						// rejected: the native raises the error it would have
+						// rejected: the native raises the error it would have, on
+						// the object it would have been called on natively
 						if (validate && !validate(args)) {
-							return tramp.apply(target, that, args);
+							const receiver = client.box.receiverTargets.get(that) ?? that;
+
+							return tramp.apply(target, receiver, args);
 						}
 
 						return next(that, args);

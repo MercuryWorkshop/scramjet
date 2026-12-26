@@ -79,12 +79,19 @@ export default [
 		`,
 	}),
 	basicTest({
-		// KNOWN FAILURE: ancestorOrigins is missing from the proxy entirely.
+		// one entry per frame above this one, as `parent` reports them: under
+		// the proxy the page is top-level as far as it knows, and the frames it
+		// really runs in are the proxy's and must not be named
 		name: "location-ancestororigins",
 		js: `
 			assert("ancestorOrigins" in location, "ancestorOrigins must exist");
 			assertEqual(typeof location.ancestorOrigins, "object", "ancestorOrigins is an object");
-			assertEqual(typeof location.ancestorOrigins.length, "number", "it has a length");
+			let depth = 0;
+			for (let w = window; w !== w.parent; w = w.parent) depth++;
+			assertEqual(location.ancestorOrigins.length, depth, "one entry per frame above this one");
+			assertEqual(location.ancestorOrigins.item(depth), null, "item past the end is null");
+			assertEqual(location.ancestorOrigins[depth], undefined, "no index past the end");
+			assertEqual([...location.ancestorOrigins].length, depth, "iterates over each entry");
 		`,
 	}),
 	basicTest({
