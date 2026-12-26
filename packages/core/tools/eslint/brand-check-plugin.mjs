@@ -97,7 +97,7 @@ function nativeMember(iface, property, seen = new Set()) {
 	return undefined;
 }
 
-/** `<anything>.Intercept(class …, optionalReceiverCheck)`. */
+/** `<anything>.Intercept(class …)`. */
 function isInterceptHandler(node) {
 	const call = node.parent;
 

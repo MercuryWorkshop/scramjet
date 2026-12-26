@@ -126,85 +126,9 @@ test("iterator acquisition and step failures are not retried; page exceptions ke
 	);
 });
 
-test("receiver checks precede coercion, including forged prototypes and setters", async () => {
-	assert.deepEqual(
-		await evaluate(() => {
-			const client = fixture.makeClient();
-			const has = Headers.prototype.has;
-			class Handler extends Headers {
-				set(name, value) {
-					return super.set(name, value);
-				}
-			}
-			fixture.idl.Arguments("ByteString", "ByteString")(Handler.prototype.set);
-			client.Intercept(Handler, (receiver) =>
-				Reflect.apply(has, receiver, ["x"])
-			);
-			let conversions = 0;
-			const input = {
-				toString() {
-					conversions++;
-					return "x";
-				},
-			};
-			const errors = [];
-			for (const receiver of [{}, Object.create(Headers.prototype)]) {
-				try {
-					Headers.prototype.set.call(receiver, input, "value");
-				} catch (e) {
-					errors.push(e.name);
-				}
-			}
-			const headers = new Headers();
-			headers.set(input, "value");
-			const alpha = Object.getOwnPropertyDescriptor(
-				CanvasRenderingContext2D.prototype,
-				"globalAlpha"
-			);
-			class CanvasHandler extends CanvasRenderingContext2D {
-				set globalAlpha(value) {
-					super.globalAlpha = value;
-				}
-			}
-			fixture.idl.Type("unrestricted double")(
-				Object.getOwnPropertyDescriptor(CanvasHandler.prototype, "globalAlpha")
-					.set
-			);
-			client.Intercept(CanvasHandler, (receiver) =>
-				Reflect.apply(alpha.get, receiver, [])
-			);
-			let numbers = 0;
-			try {
-				Object.getOwnPropertyDescriptor(
-					CanvasRenderingContext2D.prototype,
-					"globalAlpha"
-				).set.call(
-					{},
-					{
-						valueOf() {
-							numbers++;
-							return 1;
-						},
-					}
-				);
-			} catch (e) {
-				errors.push(e.name);
-			}
-			return { conversions, numbers, errors, value: headers.get("x") };
-		}),
-		{
-			conversions: 1,
-			numbers: 0,
-			errors: ["TypeError", "TypeError", "TypeError"],
-			value: "value",
-		}
-	);
-});
-
-// Intercept used to refuse this declaration, but nothing ever passed a
-// checkReceiver, so the refusal silently uninstalled whole interfaces. Until
-// #117 lands a real predicate, a missing receiver check installs anyway.
-test("coercing instance declarations without a receiver check still install", async () => {
+// Intercept does not check the receiver before converting arguments (#117).
+// That leaves the ordering imprecise, and must not cost the page the member.
+test("coercing instance declarations install", async () => {
 	assert.deepEqual(
 		await evaluate(() => {
 			const client = fixture.makeClient();
@@ -231,10 +155,6 @@ test("Promise IDL rejects conversion, receiver, and arity errors without synchro
 	assert.deepEqual(
 		await evaluate(async () => {
 			const client = fixture.makeClient();
-			const getter = Object.getOwnPropertyDescriptor(
-				CSSStyleSheet.prototype,
-				"cssRules"
-			).get;
 			// Intentionally not async: the IDL return type also controls rejection.
 			class Handler extends CSSStyleSheet {
 				replace(text) {
@@ -243,9 +163,7 @@ test("Promise IDL rejects conversion, receiver, and arity errors without synchro
 			}
 			fixture.idl.Arguments("USVString")(Handler.prototype.replace);
 			fixture.idl.Returns("Promise<CSSStyleSheet>")(Handler.prototype.replace);
-			client.Intercept(Handler, (receiver) =>
-				Reflect.apply(getter, receiver, [])
-			);
+			client.Intercept(Handler);
 			const error = {};
 			const results = [];
 			for (const [receiver, args] of [

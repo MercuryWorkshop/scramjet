@@ -127,10 +127,10 @@ export default function (client: ScramjetClient, self: Self) {
 			static postMessage(...args: any[]) {
 				// https://webidl.spec.whatwg.org/#dfn-create-operation-function
 				// the receiver is checked before any argument is converted, and
-				// converting the options runs getters. A global member gets no
-				// `checkReceiver` from `Intercept`, so the brand check is a side
-				// effect free native getter on the page's own receiver. `super` is
-				// no use on a GlobalScope static - see `GlobalScope` in client.ts
+				// converting the options runs getters. `Intercept` checks no
+				// receiver itself (#117), so the brand check is a side effect
+				// free native getter on the page's own receiver. `super` is
+				// no use on a GlobalScope static - see `GlobalScope` in patching.ts
 				const native = new client.native.window(this);
 				void native.closed;
 
