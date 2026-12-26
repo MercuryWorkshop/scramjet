@@ -21,6 +21,8 @@ export type Cookie = {
 	httpOnly?: boolean;
 	sameSite?: string; // "strict"|"lax"|"none" or titlecase variants from parsers
 	partitioned?: boolean;
+	/** when it was first set, in ms; absent on jars saved before this existed */
+	created?: number;
 };
 
 export class CookieJar {
@@ -113,6 +115,11 @@ export class CookieJar {
 
 			const prev = this.cookies[id];
 			if (prev) this.unindexCookie(prev);
+			// replacing a live cookie keeps its creation time (RFC 6265 5.3 step 11)
+			const now = _Date.now();
+			const replaces =
+				prev && (prev.expires === undefined || prev.expires >= now);
+			cookie.created = replaces ? prev.created : now;
 			this.cookies[id] = cookie;
 			this.indexCookie(cookie);
 		}
@@ -210,6 +217,31 @@ export class CookieJar {
 	clear() {
 		this.cookies = {};
 		this.byDomain.clear();
+	}
+
+	/**
+	 * Ids of the cookies created at or after `since`. One with no recorded
+	 * creation time predates the field, and counts as created at 0.
+	 */
+	private idsSince(since: number): string[] {
+		const ids = Object_keys(this.cookies);
+		const matching: string[] = [];
+		for (let i = 0; i < ids.length; i++) {
+			if ((this.cookies[ids[i]].created ?? 0) >= since)
+				matching[matching.length] = ids[i];
+		}
+		return matching;
+	}
+
+	/** How many cookies `clearSince` would remove. */
+	countSince(since: number): number {
+		return this.idsSince(since).length;
+	}
+
+	/** Remove the cookies created at or after `since`; 0 is all of them. */
+	clearSince(since: number) {
+		const ids = this.idsSince(since);
+		for (let i = 0; i < ids.length; i++) this.removeById(ids[i]);
 	}
 
 	dump(): string {
