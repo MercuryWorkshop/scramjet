@@ -4,7 +4,13 @@ import {
 	_Set,
 	_URL,
 	Error,
+	JSON_parse,
+	JSON_stringify,
+	String,
+	decodeURIComponent,
+	encodeURIComponent,
 } from "@/shared/snapshot";
+import type { ScramjetContext } from "@/shared";
 import { unrewriteUrl, URLMeta } from "@rewriters/url";
 import {
 	ScramjetFetchHandler,
@@ -41,14 +47,57 @@ const QP_INVERSE: Record<string, QueryParamKey> = (() => {
 	return inv;
 })();
 
-export function parseQueryParams(searchParams: URLSearchParams): {
+const QP_KEYS = new _Set(Object_keys(QP) as QueryParamKey[]);
+
+/**
+ * The proxy's own parameters, as a single token for the query string.
+ *
+ * Run through the context's codec like the target URL is, so the query stops
+ * spelling out where a request came from (`$io`, `$rfp`, ...) in every URL
+ * that ends up in the address bar, history or an extension's logs.
+ * `parseQueryParams` reads it back.
+ */
+export function serializeQueryParams(
+	params: QueryParams,
+	context: ScramjetContext
+): string {
+	return encodeURIComponent(
+		context.interface.codecEncode(JSON_stringify(params))
+	);
+}
+
+export function parseQueryParams(
+	url: { search: string; searchParams: URLSearchParams },
+	context: ScramjetContext
+): {
 	params: QueryParams;
 	extras: [string, string][];
 } {
 	const params: QueryParams = {};
 	// pairs, in order: a GET form repeats a name for every checked box
 	const extras: [string, string][] = [];
-	for (const [key, value] of [...searchParams.entries()]) {
+
+	const search = url.search.slice(1);
+	// the blob the rewriter puts on every URL: one token, no separators
+	if (search && !search.includes("&") && !search.includes("=")) {
+		try {
+			const decoded = JSON_parse(
+				context.interface.codecDecode(decodeURIComponent(search))
+			);
+			if (decoded && typeof decoded === "object") {
+				for (const key of Object_keys(decoded)) {
+					if (QP_KEYS.has(key as QueryParamKey)) {
+						params[key as QueryParamKey] = String(decoded[key]);
+					}
+				}
+				return { params, extras };
+			}
+		} catch {
+			// not ours: a form's fields, or a URL from before queries were encoded
+		}
+	}
+
+	for (const [key, value] of [...url.searchParams.entries()]) {
 		const logical = QP_INVERSE[key];
 		if (logical) {
 			params[logical] = value;
@@ -134,7 +183,7 @@ export function parseRequest(
 	handler: ScramjetFetchHandler
 ): ScramjetFetchParsed {
 	const strippedUrl = new _URL(request.rawUrl.href);
-	const { params, extras } = parseQueryParams(request.rawUrl.searchParams);
+	const { params, extras } = parseQueryParams(request.rawUrl, handler.context);
 	strippedUrl.search = "";
 
 	const hadExtraParams = extras.length > 0;

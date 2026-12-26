@@ -168,9 +168,7 @@ export default [
 			// a new URL is the document's own request, not its loader's
 			assertEqual(
 				hist("/deep/route?a=b#c"),
-				prefix +
-					encodeURIComponent("https://example.com/deep/route?a=b") +
-					"?%24io=https%3A%2F%2Fexample.com#c",
+				rewriteUrl("https://example.com/deep/route?a=b#c", context, meta()),
 				"another URL"
 			);
 
@@ -190,9 +188,7 @@ export default [
 			);
 			assertEqual(
 				framed,
-				prefix +
-					encodeURIComponent("https://example.com/deep/route") +
-					"?%24io=https%3A%2F%2Fexample.com",
+				rewriteUrl("https://example.com/deep/route", context, meta()),
 				"a frame, redirected there"
 			);
 		},
@@ -275,6 +271,35 @@ export default [
 					css
 				);
 			}
+		},
+	}),
+	directTest({
+		name: "rewriter-query-params-opaque",
+		fn: ({ assert, assertEqual }) => {
+			const rewritten = rewriteUrl(
+				"https://example.com/page?q=1",
+				context,
+				meta()
+			);
+			const query = rewritten.slice(rewritten.indexOf("?"));
+			// the proxy's own parameters go through the codec like the target
+			// URL does - nothing in the query names where the request came from
+			for (const name of ["$io", "%24io", "$rfp", "$rfs", "$module"]) {
+				assert(
+					!query.toLowerCase().includes(name + "="),
+					`${name} is in the query: ${rewritten}`
+				);
+			}
+			assertEqual(
+				unrewriteUrl(rewritten, context),
+				"https://example.com/page?q=1",
+				"the URL still round-trips"
+			);
+			assertEqual(
+				rewriteUrl("https://example.com/page?q=1", context, meta()),
+				rewritten,
+				"the same URL rewrites to the same query"
+			);
 		},
 	}),
 ] as Test[];

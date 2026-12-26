@@ -12,10 +12,9 @@ import {
 } from ".";
 import { rewriteUrl, unrewriteBlob, unrewriteUrl } from "@rewriters/url";
 import {
-	QP,
-	type QueryParamKey,
 	parseQueryParams,
 	parseRequest,
+	serializeQueryParams,
 } from "./parse";
 import { ScramjetHeaders } from "@/shared";
 import { isDocument, isRedirect, normalizeContentType } from "./util";
@@ -31,7 +30,7 @@ import {
 	worstFetchSite,
 	registrableDomain,
 } from "./headers";
-import { Object_keys, _URL, URL_revokeObjectURL } from "@/shared/snapshot";
+import { _URL, URL_revokeObjectURL } from "@/shared/snapshot";
 import {
 	acceptClientHints,
 	hintsReachable,
@@ -75,12 +74,9 @@ export async function doHandleFetch(
 		const location = new _URL(
 			rewriteUrl(parsed.url, handler.context, parsed.meta)
 		);
-		location.search = "";
-		const { params } = parseQueryParams(request.rawUrl.searchParams);
-		for (const key of Object_keys(params) as QueryParamKey[]) {
-			location.searchParams.set(QP[key], params[key]!);
-		}
-		location.searchParams.set(QP.referrerSource, parsed.referrer ?? "");
+		const { params } = parseQueryParams(request.rawUrl, handler.context);
+		params.referrerSource = parsed.referrer ?? "";
+		location.search = "?" + serializeQueryParams(params, handler.context);
 
 		if (location.href !== request.rawUrl.href) {
 			const responseHeaders = new ScramjetHeaders();
@@ -176,22 +172,20 @@ export async function doHandleFetch(
 		// the browser follows the redirect with the whole referrer, since in the
 		// proxy's URL space it has not left the origin. hand on the one this hop
 		// actually sent, which is all the next hop may start from
-		location.searchParams.set(QP.referrerSource, parsed.referrer ?? "");
+		const { params } = parseQueryParams(location, handler.context);
+		params.referrerSource = parsed.referrer ?? "";
 		if (isDocument(parsed)) {
-			location.searchParams.set(
-				QP.referrerPolicy,
-				parsed.initialReferrerPolicy ?? request.rawReferrerPolicy ?? ""
-			);
+			params.referrerPolicy =
+				parsed.initialReferrerPolicy ?? request.rawReferrerPolicy ?? "";
 		}
-		if (crossSiteRedirect) location.searchParams.set(QP.crossSiteRedirect, "1");
+		if (crossSiteRedirect) params.crossSiteRedirect = "1";
 
-		if (propagatedFetchSite)
-			location.searchParams.set(QP.fetchSite, propagatedFetchSite);
-		if (initiatorOriginUrl)
-			location.searchParams.set(QP.initiatorOrigin, initiatorOriginUrl.origin);
-		if (parsed.isModule) location.searchParams.set(QP.isModule, "module");
+		if (propagatedFetchSite) params.fetchSite = propagatedFetchSite;
+		if (initiatorOriginUrl) params.initiatorOrigin = initiatorOriginUrl.origin;
+		if (parsed.isModule) params.isModule = "module";
 		// a frame is still a frame after its redirect
-		if (parsed.isIframe) location.searchParams.set(QP.isIframe, "1");
+		if (parsed.isIframe) params.isIframe = "1";
+		location.search = "?" + serializeQueryParams(params, handler.context);
 
 		responseHeaders.set("location", location.href);
 	}

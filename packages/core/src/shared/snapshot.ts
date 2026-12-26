@@ -88,6 +88,7 @@ export const BigInt_asIntN = globalThis.BigInt.asIntN;
 export const BigInt_asUintN = globalThis.BigInt.asUintN;
 
 export const encodeURIComponent = globalThis.encodeURIComponent;
+export const decodeURIComponent = globalThis.decodeURIComponent;
 
 // annotated rather than inferred: an alias widens `unique symbol` to plain
 // `symbol`, and a computed key of that type builds an index signature instead

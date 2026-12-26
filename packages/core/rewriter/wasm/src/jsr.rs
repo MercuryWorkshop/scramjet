@@ -50,6 +50,22 @@ extern "C" {
 }
 
 
+/// The body of a JSON string literal, the way `JSON.stringify` writes it.
+fn json_escape(value: &str) -> std::string::String {
+	let mut escaped = std::string::String::with_capacity(value.len());
+	for c in value.chars() {
+		match c {
+			'"' => escaped.push_str("\\\""),
+			'\\' => escaped.push_str("\\\\"),
+			c if (c as u32) < 0x20 => {
+				escaped.push_str(&std::format!("\\u{:04x}", c as u32))
+			}
+			c => escaped.push(c),
+		}
+	}
+	escaped
+}
+
 pub struct WasmUrlRewriter(Function);
 
 impl UrlRewriter for WasmUrlRewriter {
@@ -84,7 +100,7 @@ impl UrlRewriter for WasmUrlRewriter {
 
 		if module {
 			// TODO: keep this in sync with QP.isModule or find a way to make this use the real rewriteUrl function
-			// `$io` as `rewriteUrl` stamps it on a module: the document's or
+			// the same blob `rewriteUrl` puts on a module: the document's or
 			// worker's origin, whichever module imports it, so a module's URL
 			// is the same from every importer and from the import map
 			let initiator = if flags.initiator_origin.is_empty() {
@@ -92,9 +108,19 @@ impl UrlRewriter for WasmUrlRewriter {
 			} else {
 				flags.initiator_origin.clone()
 			};
-			let encoded_initiator: String = encode_uri_component(&initiator).into();
-			rewritten.push_str("?%24module=module&%24io=");
-			rewritten.push_str(&encoded_initiator);
+			let params = std::format!(
+				"{{\"isModule\":\"module\",\"initiatorOrigin\":\"{}\"}}",
+				json_escape(&initiator)
+			);
+			let encoded: std::string::String = self
+				.0
+				.call1(&JsValue::NULL, &params.into())
+				.map_err(RewriterError::from)?
+				.as_string()
+				.ok_or_else(|| RewriterError::not_str("url rewriter output"))?;
+			let encoded: std::string::String = encode_uri_component(&encoded).into();
+			rewritten.push('?');
+			rewritten.push_str(&encoded);
 		}
 
 		// back inside the string literal it came out of. The fragment

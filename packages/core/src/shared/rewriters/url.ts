@@ -1,11 +1,11 @@
 import { ScramjetContext } from "@/shared";
 import { rewriteJs } from "@rewriters/js";
-import { QP } from "@/fetch/parse";
+import { QueryParams, serializeQueryParams } from "@/fetch/parse";
 
 import {
+	Object_keys,
 	TextEncoder_encode,
 	_URL,
-	_URLSearchParams,
 	_Uint8Array,
 	_Blob,
 	atob,
@@ -259,8 +259,7 @@ export function rewriteUrl(
 				context.prefix.href +
 				rewriteBlob(objectUrl, context, meta) +
 				"?" +
-				QP.fakeDataURL +
-				"=1"
+				serializeQueryParams({ fakeDataURL: "1" }, context)
 			);
 		}
 
@@ -301,35 +300,33 @@ export function rewriteUrl(
 
 		realUrl.hash = "";
 
-		const paramsInit = new _URLSearchParams();
+		const params: QueryParams = {};
 
-		if (options?.isModule) paramsInit.set(QP.isModule, "module");
-		if (options?.topFrame) paramsInit.set(QP.topFrame, options.topFrame);
-		if (options?.parentFrame)
-			paramsInit.set(QP.parentFrame, options.parentFrame);
-		if (options?.isIframe) paramsInit.set(QP.isIframe, options.isIframe);
-		if (options?.mode) paramsInit.set(QP.mode, options.mode);
-		if (options?.credentials)
-			paramsInit.set(QP.credentials, options.credentials);
-		if (options?.destination)
-			paramsInit.set(QP.destination, options.destination);
+		if (options?.isModule) params.isModule = "module";
+		if (options?.topFrame) params.topFrame = options.topFrame;
+		if (options?.parentFrame) params.parentFrame = options.parentFrame;
+		if (options?.isIframe) params.isIframe = options.isIframe;
+		if (options?.mode) params.mode = options.mode;
+		if (options?.credentials) params.credentials = options.credentials;
+		if (options?.destination) params.destination = options.destination;
 
 		// specific tracking for sec-fetch-site
 		// don't send for the top level controller calling it in go()
 		const source = meta.origin.origin;
 		const initiator = meta.initiatorOrigin ?? source;
 		if (initiator !== context.prefix.origin) {
-			paramsInit.set(QP.initiatorOrigin, initiator);
+			params.initiatorOrigin = initiator;
 		}
 		// the referrer's origin, where that is not the initiator's, for when the
 		// browser hands over nothing but the proxy's. not on a module, whose
 		// URL has to be the same whichever module imports it
 		if (!options?.isModule && source !== initiator) {
-			paramsInit.set(QP.referrerOrigin, source);
+			params.referrerOrigin = source;
 		}
 
 		let paramstring = "";
-		if (paramsInit.toString()) paramstring = "?" + paramsInit.toString();
+		if (Object_keys(params).length !== 0)
+			paramstring = "?" + serializeQueryParams(params, context);
 
 		return (
 			context.prefix.href +
