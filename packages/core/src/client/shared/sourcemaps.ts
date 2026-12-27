@@ -17,6 +17,7 @@ enum RewriteType {
 	Replace = 1,
 }
 
+/** in the output as a string, which is what the rewriter counts in */
 type Rewrite = {
 	start: number;
 } & (
@@ -103,9 +104,12 @@ function decodeRewrites(buf: string | Uint8Array): Rewrite[] {
 			while (have < oldLen && sourcemap[cursor + have] !== undefined) have++;
 			const bytes = new _Uint8Array(have);
 			for (let b = 0; b < have; b++) bytes[b] = sourcemap[cursor + b];
-			const oldStr = TextDecoder_decode(bytes);
+			let str = TextDecoder_decode(bytes);
+			// which takes one it starts with for a byte order mark
+			if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
+				str = "\ufeff" + str;
 
-			Array_push(rewrites, { type, start, end, str: oldStr });
+			Array_push(rewrites, { type, start, end, str });
 			cursor += oldLen;
 		}
 	}
@@ -181,7 +185,7 @@ function doUnrewrite(
 
 	let end = i;
 	while (end < rewrites.length) {
-		if (getEnd(rewrites[end]) < fnEnd) end++;
+		if (getEnd(rewrites[end]) <= fnEnd) end++;
 		else break;
 	}
 	let newString = "";
@@ -204,7 +208,6 @@ function doUnrewrite(
 	}
 
 	newString += stringified.slice(lastpos);
-	newString = newString.replace(`${SCRAMTAG}${tagStart} ${tag}*/`, "");
 
 	return ctx.return(newString);
 }

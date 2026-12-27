@@ -6,7 +6,7 @@ use oxc::{
 	ast::ast::{
 		AssignmentExpression, AssignmentTarget, AssignmentTargetMaybeDefault,
 		AssignmentTargetProperty, AssignmentTargetPropertyIdentifier, BindingPattern,
-		BindingPatternKind, BindingProperty, CallExpression, ChainElement, ComputedMemberExpression,
+		BindingPatternKind, BindingProperty, CallExpression, ChainElement, Class, ComputedMemberExpression,
 		WithStatement,
 		DebuggerStatement, ExportAllDeclaration, ExportNamedDeclaration, Expression, ForStatement,
 		ForStatementInit, ForStatementLeft, FormalParameter, FunctionBody, IdentifierReference,
@@ -1023,6 +1023,19 @@ where
 	#[coverage_checked(ForInStatement)]
 	fn visit_for_in_statement(&mut self, it: &oxc::ast::ast::ForInStatement<'data>) {
     	self.handle_for_of_in(&it.left, &it.right, &it.body);
+	}
+
+	fn visit_class(&mut self, it: &Class<'data>) {
+		let mark = self.jschanges.mark();
+		walk::walk_class(self, it);
+
+		// a class is stringified whole. Any tag in it will do to undo what was
+		// changed, but one with no function in it has none:
+		// `class { x = location }`
+		if self.flags.do_sourcemaps && self.jschanges.untagged_since(mark) {
+			let start = it.body.span.start + 1;
+			self.jschanges.add(rewrite!(Span::new(start, start), SourceTag));
+		}
 	}
 
 	#[coverage_checked(FunctionBody)]
