@@ -30,7 +30,8 @@
 //       1. `Cache-Control: max-age`,
 //       2. `Expires`,
 //       3. heuristic 10% × (Date - Last-Modified) per RFC 9111 §4.2.2.
-//   - `Cache-Control: no-cache` / `Pragma: no-cache` are honoured.
+//   - `Cache-Control: no-cache` / `Pragma: no-cache` are honoured, on
+//     a request as well, and so is a request's `Cache-Control: max-age=0`.
 //   - One entry per URL, which answers a request whose headers named by
 //     `Vary` were sent with the same values.
 //   - A successful request with an unsafe method drops the entry for its URL.
@@ -117,6 +118,13 @@ function parseCacheControl(value: string | null): CacheControlDirectives {
 		}
 	}
 	return out;
+}
+
+function saysNoCache(headers: Headers): boolean {
+	return (
+		parseCacheControl(headers.get("cache-control"))["no-cache"] === true ||
+		(headers.get("pragma") ?? "").toLowerCase().includes("no-cache")
+	);
 }
 
 /** RFC 9111 §4.2.1 freshness lifetime calculation, for a private cache. */
@@ -359,11 +367,13 @@ export class HttpCachePlugin extends ManagedPlugin {
 			);
 			const cc = parseCacheControl(stored.headers.get("cache-control"));
 
-			const pragmaNoCache = (stored.headers.get("pragma") ?? "")
-				.toLowerCase()
-				.includes("no-cache");
+			const sent = nativeHeadersFromRaw(props.init.headers ?? []);
 			const mustRevalidateBeforeUse =
-				cc["no-cache"] === true || pragmaNoCache || reqCache === "no-cache";
+				saysNoCache(stored.headers) ||
+				saysNoCache(sent) ||
+				// Chromium goes by no other max-age of a request's
+				parseCacheControl(sent.get("cache-control"))["max-age"] === 0 ||
+				reqCache === "no-cache";
 
 			const dateMs = (() => {
 				const d = stored.headers.get("date");

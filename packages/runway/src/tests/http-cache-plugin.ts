@@ -392,4 +392,28 @@ export default [
 		},
 		["/page", "/next"]
 	),
+	// what the page's own request headers ask for, and one that asks for nothing
+	...(
+		[
+			["cache-control", "no-cache", 2],
+			["cache-control", "max-age=0", 2],
+			["pragma", "no-cache", 2],
+			["cache-control", "max-age=1", 1],
+		] as const
+	).map(([name, value, expected]) =>
+		sameAsChromium(
+			`request-${name}-${value.replace("=", "-")}`,
+			counted({ "cache-control": "max-age=3600" }),
+			async ({ frame }) => {
+				const first = await get(frame, "/r");
+				await new Promise((r) =>
+					setTimeout(r, value === "max-age=1" ? 2100 : 0)
+				);
+				const asked = await get(frame, "/r", { headers: { [name]: value } });
+				// and what that brought is what is in the cache now
+				return [first, asked, await get(frame, "/r")];
+			},
+			[1, expected, expected]
+		)
+	),
 ];
