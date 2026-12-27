@@ -1,12 +1,10 @@
 import http from "http";
-import { playwrightTest } from "../../../testcommon.ts";
+import { listen, playwrightTest } from "../../../testcommon.ts";
 
 export default [
 	playwrightTest({
 		name: "rv5-imdbg-nested",
 		fn: async ({ page, navigate }) => {
-			const A = Number(process.env.RUNWAY_PORT_BASE) + 66;
-			const O = `http://localhost:${A}`;
 			const s = http.createServer((req, res) => {
 				const path = (req.url || "/").split("?")[0];
 				const js = (b: string) => {
@@ -38,7 +36,8 @@ export default [
 					res.end();
 				}
 			});
-			await new Promise<void>((r) => s.listen(A, () => r()));
+			const A = await listen(s);
+			const O = `http://localhost:${A}`;
 			const log: string[] = [];
 			page.on("response", (r: any) => {
 				const u = decodeURIComponent(r.url());
