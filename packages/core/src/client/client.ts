@@ -55,13 +55,16 @@ import {
 	Promise_then,
 	drain,
 	String_startsWith,
+	String_endsWith,
 	String_split,
 	String_toLowerCase,
 	_RegExp,
 	Array_includes,
 } from "@/shared/snapshot";
 import { createIndirectEval } from "./shared/eval";
-import { NativeErrors } from "./nativeerror";
+import { NativeErrors, type NativeErrorSite } from "./nativeerror";
+import { serializeOriginKey } from "./shared/postmessage";
+import { sandboxesOrigin } from "./csp";
 
 export { GlobalScope } from "./patching";
 export type { ProxyCtx, Proxy, TrapCtx, Trap, Trampoline } from "./patching";
@@ -241,10 +244,16 @@ function isAboutBlankOrSrcdoc(url: _URL): boolean {
 	);
 }
 
+/**
+ * What the {@link ScramjetClient.originKey} of a document ends in when it is
+ * opaque only because scramjet does not know its creator, and so not its
+ * origin either.
+ */
+const UNKNOWN_CREATOR = "/unknown-creator";
+
 export class ScramjetClient {
 	locationProxy: any;
 	indirectEval: any;
-	private readonly creatorOrigin: string | null;
 	/** the creator's {@link originKey}, for a document that inherits it */
 	private readonly creatorOriginKey: string | null;
 	/**
@@ -253,8 +262,8 @@ export class ScramjetClient {
 	 * in place of its own URL.
 	 */
 	private readonly creator: ScramjetClient | null;
-	/** whether this document's frame sandbox forces it into an opaque origin */
-	private readonly sandboxedOrigin: boolean;
+	/** whether a sandbox forces this document into an opaque origin */
+	private sandboxedOrigin: boolean;
 	serviceWorker: ServiceWorkerContainer;
 	bare: BareCompatibleClient;
 	/** builds errors a page cannot tell from the browser's own */
@@ -440,7 +449,6 @@ export class ScramjetClient {
 		// after `registerClient` and `context`, both of which it reads through,
 		// and before anything that could hand this window back to a page
 		const creator = this.captureCreator();
-		this.creatorOrigin = creator ? creator.siteOrigin : null;
 		this.creatorOriginKey = creator ? creator.originKey : null;
 		this.creator = creator;
 		this.sandboxedOrigin = this.captureSandboxedOrigin();
@@ -523,6 +531,8 @@ export class ScramjetClient {
 		// the content security policy is this document's response's, not the
 		// one a client hooked early started out with
 		this.box.cspStates.delete(this);
+		// and that policy can sandbox it
+		this.sandboxedOrigin = this.captureSandboxedOrigin();
 		this.documentReferrer = init.referrer;
 		if (init.cookies !== undefined) {
 			this.context.cookieJar.load(init.cookies);
@@ -679,59 +689,33 @@ export class ScramjetClient {
 	}
 
 	/**
-	 * The security origin of this client
-	 *
-	 * Since client.url.origin is null for about:blank/srcdoc, this value MUST be used when using it as a security or scope check
-	 *
-	 * Null when there was no creator to inherit from - in practice a creator
-	 * outside the sandbox: the embedder's own page, or another proxy's frame.
+	 * {@link originKey} for a comparison with a site's origin: the origin, or
+	 * null for an opaque one.
 	 *
 	 * That null is a definite answer, not a missing one. The document has an
-	 * origin; it is just not one of the origins scramjet models, so it is not
-	 * equal to any site's. A security comparison must therefore *reject* on it
-	 * rather than fall through - see `dom/history.ts` and `dom/open.ts` - and
-	 * anything keying state on it needs a bucket of its own, which is what
-	 * {@link scopeOrigin} hands out.
+	 * origin; it is just not equal to any site's. A security comparison must
+	 * therefore *reject* on it rather than fall through. Two documents are
+	 * compared by their {@link originKey}s, since they can share an opaque one.
 	 */
 	get siteOrigin(): string | null {
-		const url = this.url;
-		// fragments preserve the document's inherited origin
-		if (isAboutBlankOrSrcdoc(url)) return this.creatorOrigin;
+		const origin = serializeOriginKey(this.originKey);
 
-		return url.origin;
+		return origin === "null" ? null : origin;
 	}
 
 	/**
-	 * The origin to key per-site state on: storage areas, database and cache
-	 * names, channel names.
+	 * {@link originKey} as what per-site state is keyed on: storage areas,
+	 * database and cache names, channel names.
 	 *
-	 * A null {@link siteOrigin} is not an unknown origin, it is a definite one
-	 * that is not any proxied site's - so the answer here is a string unique to
-	 * this document, not a shared stand-in. Keying those documents on one
-	 * literal "null" would join namespaces that have nothing to do with each
-	 * other, which is the whole bug this exists to avoid, one level down.
-	 *
-	 * Unique per client, so it does not survive a reload. That is the right
-	 * shape for the case it covers: a browser gives an opaque origin no
-	 * persistent storage at all and throws on `localStorage`, so an ephemeral
-	 * bucket is closer than either a shared one or an exception.
-	 *
-	 * Never use this for a security comparison - it is deliberately unequal to
-	 * everything, including itself across a reload. Use {@link siteOrigin} and
-	 * reject on null, the way `dom/history.ts` and `dom/open.ts` do.
+	 * An opaque origin's is unique to it, not a shared "null", which would join
+	 * namespaces that have nothing to do with each other. It does not survive a
+	 * reload, and neither does the origin.
 	 */
 	get scopeOrigin(): string {
-		const origin = this.siteOrigin;
-
-		// "null" is how an origin that is already opaque serializes - a `data:`
-		// document's, say - and it needs a bucket of its own for the same
-		// reason a null does, so it takes the same stand-in
-		return origin === null || origin === "null" ? this.opaqueScope : origin;
+		return this.originKey;
 	}
 
-	/**
-	 * The stand-in {@link scopeOrigin} uses for a document with no site origin.
-	 */
+	/** The {@link originKey} of an opaque origin that is this document's own. */
 	private readonly opaqueScope = `about-opaque://${Math_random()}`;
 
 	get scopeUrl(): _URL {
@@ -785,9 +769,9 @@ export class ScramjetClient {
 	}
 
 	/**
-	 * Whether the frame this document was loaded into is sandboxed without
-	 * `allow-same-origin`, which gives the document an opaque origin whatever
-	 * its URL says.
+	 * Whether the frame this document was loaded into, or the document's own
+	 * policy, sandboxes it without `allow-same-origin`, which gives the document
+	 * an opaque origin whatever its URL says.
 	 *
 	 * The rewrite rule strips the real attribute - a sandboxed frame cannot run
 	 * the proxy - so the browser never gives the document the origin it is
@@ -804,6 +788,8 @@ export class ScramjetClient {
 		// own attribute says, and an `allow-same-origin` on it cannot lift them
 		const parent = this.parentFrame();
 		if (typeof parent === "object" && parent.sandboxedOrigin) return true;
+		if (sandboxesOrigin(this.initHeaders?.get("content-security-policy")))
+			return true;
 
 		try {
 			const frame = new this.native.window(this.global).frameElement;
@@ -829,30 +815,50 @@ export class ScramjetClient {
 	}
 
 	/**
-	 * This document's origin as `postMessage` compares it: the serialized
-	 * origin for a tuple origin, or for an opaque one a key unique to it -
-	 * shared only with the documents that inherit it. Compare these for
-	 * equality, and never show one to a page; {@link serializeOriginKey} is
-	 * what `MessageEvent.origin` says.
+	 * This document's origin: the serialized origin for a tuple origin, or for
+	 * an opaque one a key unique to it - shared only with the documents that
+	 * inherit it. Every other question about the origin is answered from this.
 	 *
-	 * Unlike {@link siteOrigin} it can say *opaque*: a sandboxed frame, a
-	 * `data:` document, and an about:blank with no creator scramjet knows each
-	 * get an origin equal to nothing but itself, not a shared "null" that would
-	 * match every other opaque document.
+	 * Compare these for equality, and never show one to a page;
+	 * {@link serializeOriginKey} is what `self.origin` says.
+	 *
+	 * A sandboxed frame, a `data:` document, and an about:blank with no creator
+	 * scramjet knows each get an origin equal to nothing but itself, not a
+	 * shared "null" that would match every other opaque document.
 	 *
 	 * https://html.spec.whatwg.org/multipage/browsers.html#concept-origin
 	 */
 	get originKey(): string {
-		if (this.sandboxedOrigin) return this.opaqueScope;
+		return this.sandboxedOrigin ? this.opaqueScope : this.unsandboxedOriginKey;
+	}
 
+	/** {@link originKey} as it would be without the document's own sandbox. */
+	get unsandboxedOriginKey(): string {
 		const url = this.url;
+		// `url.origin` is "null" for these; fragments preserve the inherited one
 		if (isAboutBlankOrSrcdoc(url)) {
-			return this.creatorOriginKey ?? this.opaqueScope;
+			return this.creatorOriginKey ?? this.opaqueScope + UNKNOWN_CREATOR;
 		}
 
 		const origin = url.origin;
 
 		return origin === "null" ? this.opaqueScope : origin;
+	}
+
+	/**
+	 * Throw the SecurityError a browser does for an API that a document with an
+	 * opaque origin may not use.
+	 *
+	 * Not for one with an unknown creator - the embedder's own page, or another
+	 * proxy's frame. In a browser that document has its creator's origin and
+	 * working storage, so state of its own is closer than an exception.
+	 */
+	refuseOpaqueOrigin(site: NativeErrorSite, detail: string): void {
+		const key = this.originKey;
+		if (serializeOriginKey(key) !== "null") return;
+		if (String_endsWith(key, UNKNOWN_CREATOR)) return;
+
+		throw this.errors.domException("SecurityError", { ...site, detail });
 	}
 
 	// how an interceptor replaces a page's member. These run when one is

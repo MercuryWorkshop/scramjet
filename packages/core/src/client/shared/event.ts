@@ -78,7 +78,7 @@ export default function (client: ScramjetClient, self: Self) {
 					// not one of ours: a control message from the service worker or
 					// the embedder. its native origin is the *proxy's*, so that is
 					// the one answer we must not give; the site's own leaks nothing
-					return client.url.origin;
+					return client.siteOrigin ?? "null";
 				},
 				data(this: MessageEvent) {
 					const data = this.data;

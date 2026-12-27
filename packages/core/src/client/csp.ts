@@ -25,6 +25,21 @@ function parse(value: string): Policy {
 	return policy;
 }
 
+/** Whether a Content-Security-Policy header has a `sandbox` without `allow-same-origin`. */
+export function sandboxesOrigin(header: string | null | undefined): boolean {
+	return (header ?? "")
+		.split(",")
+		.map(parse)
+		.some((policy) => {
+			const tokens = policy.get("sandbox");
+
+			return (
+				!!tokens &&
+				!tokens.some((token) => token.toLowerCase() === "allow-same-origin")
+			);
+		});
+}
+
 /** The enforced policy container; it survives removal of a delivering meta. */
 export function initializeCsp(client: ScramjetClient): CspState {
 	const existing = client.box.cspStates.get(client);

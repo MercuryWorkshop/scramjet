@@ -15,6 +15,18 @@ export const enabled = (_client: ScramjetClient, self: Self) =>
 	"caches" in self && "Cache" in self && "CacheStorage" in self;
 
 export default function (client: ScramjetClient, self: Self) {
+	client.Trap("caches", {
+		get(ctx) {
+			const caches = ctx.get();
+			client.refuseOpaqueOrigin(
+				{ read: "caches", on: "Window" },
+				"Cache storage is disabled because the context is sandboxed and lacks the 'allow-same-origin' flag."
+			);
+
+			return caches;
+		},
+	});
+
 	const nGlobal = new client.native.window(self);
 	const scopePrefix = () => `${client.scopeOrigin}@`;
 	const scopedName = (name: string) => scopePrefix() + name;
