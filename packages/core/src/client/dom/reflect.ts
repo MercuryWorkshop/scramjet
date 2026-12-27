@@ -404,6 +404,20 @@ export default function (client: ScramjetClient, self: Self) {
 			set(this, "srcdoc", value);
 		}
 
+		@Type("DOMString")
+		get allow(): string {
+			void super.name;
+
+			return reflect(this, "allow");
+		}
+
+		@Type("DOMString")
+		set allow(value: string) {
+			void super.name;
+
+			set(this, "allow", value);
+		}
+
 		// stripped from the document, so the mirror is the only thing left that
 		// remembers what the page asked for
 		@Type("DOMString")

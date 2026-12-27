@@ -11,6 +11,7 @@ import {
 } from "@rewriters/url";
 import { ScramjetContext } from "@/shared";
 import { parseDeclarativeRefresh } from "./refresh";
+import { rewriteAllow } from "./allow";
 import {
 	_URL,
 	String_charCodeAt,
@@ -80,6 +81,12 @@ export const htmlRules: {
 		getAttr: (name: string) => string | null
 	) => string | null;
 }[] = [
+	{
+		// first, while the parser still has the frame's own `src` and `sandbox`,
+		// which it depends on. `client/attributes` re-runs it when they change
+		fn: (value, _context, meta, getAttr) => rewriteAllow(value, meta, getAttr),
+		allow: ["iframe"],
+	},
 	{
 		fn: (value, context, meta) => rewriteUrl(value, context, meta),
 
