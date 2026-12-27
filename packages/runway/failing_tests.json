@@ -335,7 +335,6 @@
 		"longtail-api-typed-om-custom-property-readback",
 		"module-static-data-url",
 		"module-static-dot-is-bare",
-		"module-static-export-from-bare",
 		"originisolation-cross-site-frame-access",
 		"platform-navigator-serviceworker",
 		"platform-objecturl-revoke",

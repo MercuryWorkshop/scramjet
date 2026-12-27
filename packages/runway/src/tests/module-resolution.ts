@@ -216,12 +216,12 @@ await check("static", () => import("/static-mapped.js"), "ok,new,a");`
 });
 await check("worker", () => got.join("|"), "ok|" + location.origin + "/x.js|TypeError: Failed to resolve module specifier bare: ${RELATIVE.replace(/"/g, '\\"')}");`
 	),
-	// where a static import, which the rewriter resolves, does not agree
 	page(
 		"static-export-from-bare",
 		`await check("named", () => import("/static-export-bare.js"), "ok");
 await check("star", () => import("/static-export-star-bare.js"), "star");`
 	),
+	// where a static import, which the rewriter resolves, does not agree
 	page(
 		"static-dot-is-bare",
 		'await check("dot", async () => String(await outcome(() => import("/static-dotfoo.js"))).startsWith("rejected TypeError: Failed to resolve"), true);'
