@@ -93,6 +93,15 @@ impl<'data, E> Visitor<'_, 'data, E>
 where
 	E: UrlRewriter,
 {
+	/// The specifier of a static import or re-export. A bare one is left as it
+	/// is, for the browser to look up in the page's import map.
+	fn rewrite_module_specifier(&mut self, source: &StringLiteral<'data>) {
+		let specifier = source.value.as_str();
+		if specifier.contains(':') || specifier.starts_with(['/', '.']) {
+			self.rewrite_url(source, true);
+		}
+	}
+
 	fn rewrite_url(&mut self, url: &StringLiteral<'data>, module: bool) {
 		let mut builder = StringBuilder::from_str_in(&self.config.prefix, self.alloc);
 		if self.error.is_some() {
@@ -786,14 +795,7 @@ where
 
 	#[coverage_checked(ImportDeclaration)]
 	fn visit_import_declaration(&mut self, it: &ImportDeclaration<'data>) {
-		let str = it.source.to_string();
-		if str.contains(":")
-			|| str.starts_with("/")
-			|| str.starts_with(".")
-			|| str.starts_with("..")
-		{
-			self.rewrite_url(&it.source, true);
-		}
+		self.rewrite_module_specifier(&it.source);
 		walk::walk_import_declaration(self, it);
 	}
 	#[coverage_checked(ImportExpression)]
@@ -807,12 +809,12 @@ where
 
 	#[coverage_checked(ExportAllDeclaration)]
 	fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'data>) {
-		self.rewrite_url(&it.source, true);
+		self.rewrite_module_specifier(&it.source);
 	}
 	#[coverage_checked(ExportNamedDeclaration)]
 	fn visit_export_named_declaration(&mut self, it: &ExportNamedDeclaration<'data>) {
 		if let Some(source) = &it.source {
-			self.rewrite_url(source, true);
+			self.rewrite_module_specifier(source);
 		}
 		// the declaration body is normal code and must be rewritten, we just can't touch the
 		// specifiers below since those are binding names, not references
