@@ -390,6 +390,10 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 					receiver.as_str(), ",", c, ","
 				])
 			}
+			// worth what was assigned, whether or not it was the location
+			Ty::AssignmentLeft { name, op: AssignmentOperator::Assign } => LL::replace(transforms![
+				"((t)=>(", &cfg.trysetfn, "(", name, ",\"=\",t)||(", name, "=t),t))("
+			]),
 			Ty::AssignmentLeft { name, op } => LL::replace(transforms![
 				"((t)=>",
 				&cfg.trysetfn,
