@@ -1,0 +1,153 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { serverTest } from "../testcommon.ts";
+
+// Workers, and what else is loaded, from `blob:` and `data:` URLs: what the
+// caller asked for has to reach the service worker as it does for an http URL.
+// Every test reports from inside the page, so each harness is judged on its
+// own answer, and `assertConsistent` compares the two.
+
+const headers = {
+	"Content-Type": "text/javascript",
+	"Access-Control-Allow-Origin": "*",
+};
+
+const listener =
+	(page: string, other: () => string) =>
+	(req: http.IncomingMessage, res: http.ServerResponse) => {
+		const path = (req.url ?? "/").split("?")[0];
+		const js = (body: string) => {
+			res.writeHead(200, headers);
+			res.end(body);
+		};
+		if (path === "/") {
+			res.writeHead(200, { "Content-Type": "text/html" });
+			res.end(page.replaceAll("%OTHER%", other()));
+		} else if (path === "/lib.js") js("export default 'lib'");
+		else if (path === "/deep.js") {
+			js("import v from './lib.js'; export default 'deep+' + v");
+		} else if (path === "/entry.js") {
+			js("import v from './lib.js'; postMessage(v)");
+		} else if (path === "/redirect.js") {
+			res.writeHead(302, { Location: "/entry.js" });
+			res.end();
+		} else if (path === "/headers.js") {
+			const sent = [
+				"origin",
+				"referer",
+				"sec-fetch-dest",
+				"sec-fetch-mode",
+				"sec-fetch-site",
+			].map((name) => `${name}=${req.headers[name] ?? ""}`);
+			js(`export default ${JSON.stringify(sent.join(" "))}`);
+		} else {
+			res.writeHead(404);
+			res.end();
+		}
+	};
+
+const page = (name: string, js: string) => {
+	const html = `<!doctype html><script>
+const O = location.origin, X = "%OTHER%";
+const blob = (s, type = "text/javascript") => URL.createObjectURL(new Blob([s], { type }));
+const data = (s) => "data:text/javascript," + encodeURIComponent(s);
+const base64 = (s) => "data:text/javascript;base64," + btoa(s);
+const answer = (make) => new Promise((resolve) => {
+	const worker = make();
+	(worker.port ?? worker).onmessage = (e) => resolve(e.data);
+	worker.onerror = (e) => resolve("error event: " + e.message);
+	setTimeout(() => resolve("no answer"), 6000);
+});
+const check = (label, got, expected) => {
+	assertConsistent(label, String(got));
+	assertEqual(got, expected, label);
+};
+// importScripts throws in a module worker, even with nothing to import
+const KIND = "(() => { try { importScripts(); return 'classic' } catch { return 'module' } })()";
+const SHARED = (value) => "onconnect = (e) => e.ports[0].postMessage(" + value + ")";
+runTest(async () => {
+${js}
+}, true);
+</script>`;
+	let other: http.Server;
+	const test = serverTest({
+		name: `worker-url-${name}`,
+		start: async (server) => {
+			const port = () => (other.address() as AddressInfo).port;
+			const handle = listener(html, () => `http://127.0.0.1:${port()}`);
+			other = http.createServer(handle);
+			await new Promise<void>((resolve) => other.listen(0, resolve));
+			server.on("request", handle);
+		},
+	});
+	const stop = test.stop;
+	test.stop = async () => {
+		other.closeAllConnections();
+		other.close();
+		await stop();
+	};
+
+	return test;
+};
+
+export default [
+	page(
+		"module",
+		`const s = "postMessage(" + KIND + " + (import.meta.url === location.href))";
+for (const [label, make] of Object.entries({ blob, data, base64 })) {
+	check(label, await answer(() => new Worker(make(s), { type: "module" })), "moduletrue");
+}`
+	),
+	page(
+		"classic",
+		`for (const [label, make] of Object.entries({ blob, data, base64 })) {
+	check(label, await answer(() => new Worker(make("postMessage(" + KIND + ")"))), "classic");
+}`
+	),
+	page(
+		"shared",
+		`check("module", await answer(() => new SharedWorker(blob(SHARED(KIND)), { type: "module" })), "module");
+check("classic", await answer(() => new SharedWorker(blob(SHARED(KIND)))), "classic");
+const url = blob("let n = 0; " + SHARED("++n"));
+await answer(() => new SharedWorker(url, { type: "module" }));
+check("the same one", await answer(() => new SharedWorker(url, { type: "module" })), 2);`
+	),
+	page(
+		"location",
+		`const url = blob("postMessage([location.href, location.search, import.meta.url].join())");
+check("blob", (await answer(() => new Worker(url, { type: "module" }))) === [url, "", url].join(), true);
+const asked = "data:text/javascript,postMessage(1?location.href:0)";
+check("data", await answer(() => new Worker(asked, { type: "module" })), asked);`
+	),
+	page(
+		"revoked-at-once",
+		`for (const type of ["module", "classic"]) {
+	const url = blob("postMessage(" + KIND + ")");
+	check(type, await answer(() => {
+		const worker = new Worker(url, { type });
+		URL.revokeObjectURL(url);
+		return worker;
+	}), type);
+}`
+	),
+	page(
+		// more than a request to the service worker can carry
+		"data-over-2mb",
+		`const text = await (await fetch("data:text/plain," + "x".repeat(2200000) + "?y")).text();
+check("length", text.length, 2200002);
+check("end", text.slice(-3), "x?y");`
+	),
+	page(
+		"data-with-question-mark",
+		`check("import", (await import("data:text/javascript,export default 1?2:3")).default, 2);
+check("fetch", await (await fetch("data:text/plain,a?b=c&d#e")).text(), "a?b=c&d");
+check("like ours", await (await fetch("data:text/plain,a?%24io=x")).text(), "a?$io=x");
+const script = document.createElement("script");
+await new Promise((resolve) => {
+	script.onload = script.onerror = resolve;
+	script.src = "data:text/javascript,window.ran=1?2:3  ";
+	document.head.append(script);
+});
+check("script", window.ran, 2);`
+	),
+];

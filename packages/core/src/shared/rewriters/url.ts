@@ -13,6 +13,7 @@ import {
 	String,
 	String_charCodeAt,
 	String_indexOf,
+	String_lastIndexOf,
 	String_startsWith,
 	String_substring,
 	URL_createObjectURL,
@@ -179,6 +180,92 @@ export function unrewriteBlob(
 	return "blob:" + context.prefix.origin + blobTail(blob);
 }
 
+/** Whether a proxy URL is for a `blob:` or `data:` URL, kept as it is written. */
+function isUnencoded(url: string, context: ScramjetContext): boolean {
+	return (
+		String_startsWith(url, context.prefix.href + "blob:") ||
+		String_startsWith(url, context.prefix.href + "data:")
+	);
+}
+
+/**
+ * The parts of a proxy URL that {@link isUnencoded}: the site's URL, the
+ * proxy's query and the fragment.
+ *
+ * A `data:` URL can hold a `?` of its own, so the proxy's query is not the
+ * first one. It is the last to begin with `?%24`, the `$` of a parameter's
+ * name, because it comes after everything but the fragment.
+ */
+function splitUnencoded(
+	url: string,
+	context: ScramjetContext
+): [string, string, string | null] {
+	const [href, fragment] = splitFragment(url);
+	let query = String_lastIndexOf(href, "?%24");
+	if (query === -1) query = href.length;
+
+	return [
+		String_substring(href, context.prefix.href.length, query),
+		String_substring(href, query),
+		fragment,
+	];
+}
+
+/** The query of a proxy URL that holds the proxy's own parameters. */
+export function proxySearchParams(
+	url: URL,
+	context: ScramjetContext
+): URLSearchParams {
+	if (!isUnencoded(url.href, context)) return url.searchParams;
+
+	return new _URLSearchParams(splitUnencoded(url.href, context)[1]);
+}
+
+/** The proxy's parameters for a request `meta` makes, as a query, or "". */
+function proxyQuery(
+	context: ScramjetContext,
+	meta: URLMeta,
+	options?: RewriteUrlOptions,
+	fakeDataURL = false
+): string {
+	const params = new _URLSearchParams();
+
+	if (options?.isModule) params.set(QP.isModule, "module");
+	if (options?.topFrame) params.set(QP.topFrame, options.topFrame);
+	if (options?.parentFrame) params.set(QP.parentFrame, options.parentFrame);
+	if (options?.isIframe) params.set(QP.isIframe, options.isIframe);
+	if (options?.mode) params.set(QP.mode, options.mode);
+	if (options?.credentials) params.set(QP.credentials, options.credentials);
+	if (options?.destination) params.set(QP.destination, options.destination);
+
+	// specific tracking for sec-fetch-site
+	// don't send for the top level controller calling it in go()
+	const source = meta.origin.origin;
+	const initiator = meta.initiatorOrigin ?? source;
+	if (initiator !== context.prefix.origin) {
+		params.set(QP.initiatorOrigin, initiator);
+	}
+	// the referrer's origin, where that is not the initiator's, for when the
+	// browser hands over nothing but the proxy's. not on a module, whose
+	// URL has to be the same whichever module imports it
+	if (!options?.isModule && source !== initiator) {
+		params.set(QP.referrerOrigin, source);
+	}
+	if (fakeDataURL) params.set(QP.fakeDataURL, "1");
+
+	const query = params.toString();
+
+	return query && "?" + query;
+}
+
+/** `url` without trailing spaces, which the URL parser would have stripped. */
+function trimURLEnd(url: string): string {
+	let end = url.length;
+	while (end > 0 && String_charCodeAt(url, end - 1) <= 0x20) end--;
+
+	return String_substring(url, 0, end);
+}
+
 function dataToBlob(url: string) {
 	const commaIndex = url.indexOf(",");
 	if (commaIndex === -1) return null;
@@ -246,25 +333,27 @@ export function rewriteUrl(
 				meta
 			)
 		);
-	} else if (String_startsWith(url, "blob:")) {
-		return context.prefix.href + url;
-	} else if (String_startsWith(url, "data:")) {
+	} else if (
+		String_startsWith(url, "blob:") ||
+		String_startsWith(url, "data:")
+	) {
+		const [target, fragment] = splitFragment(trimURLEnd(url));
 		const URL_MAX_LENGTH = 1024 * 1024 * 2;
 		const BUFFER = 1024;
 		// chrome will explode if you make a request to a service worker with a 2MB+ URL
 		// there's an okayish workaround which is just Pretending It's a Blob
-		if (url.length + context.prefix.href.length + BUFFER > URL_MAX_LENGTH) {
-			const { objectUrl } = dataToBlob(url);
-			return (
-				context.prefix.href +
-				rewriteBlob(objectUrl, context, meta) +
-				"?" +
-				QP.fakeDataURL +
-				"=1"
-			);
-		}
+		const fakeDataURL =
+			String_startsWith(url, "data:") &&
+			url.length + context.prefix.href.length + BUFFER > URL_MAX_LENGTH;
 
-		return context.prefix.href + url;
+		return (
+			context.prefix.href +
+			(fakeDataURL
+				? rewriteBlob(dataToBlob(target)!.objectUrl, context, meta)
+				: target) +
+			proxyQuery(context, meta, options, fakeDataURL) +
+			(fragment ?? "")
+		);
 	} else if (
 		String_startsWith(url, "mailto:") ||
 		String_startsWith(url, "about:")
@@ -301,40 +390,10 @@ export function rewriteUrl(
 
 		realUrl.hash = "";
 
-		const paramsInit = new _URLSearchParams();
-
-		if (options?.isModule) paramsInit.set(QP.isModule, "module");
-		if (options?.topFrame) paramsInit.set(QP.topFrame, options.topFrame);
-		if (options?.parentFrame)
-			paramsInit.set(QP.parentFrame, options.parentFrame);
-		if (options?.isIframe) paramsInit.set(QP.isIframe, options.isIframe);
-		if (options?.mode) paramsInit.set(QP.mode, options.mode);
-		if (options?.credentials)
-			paramsInit.set(QP.credentials, options.credentials);
-		if (options?.destination)
-			paramsInit.set(QP.destination, options.destination);
-
-		// specific tracking for sec-fetch-site
-		// don't send for the top level controller calling it in go()
-		const source = meta.origin.origin;
-		const initiator = meta.initiatorOrigin ?? source;
-		if (initiator !== context.prefix.origin) {
-			paramsInit.set(QP.initiatorOrigin, initiator);
-		}
-		// the referrer's origin, where that is not the initiator's, for when the
-		// browser hands over nothing but the proxy's. not on a module, whose
-		// URL has to be the same whichever module imports it
-		if (!options?.isModule && source !== initiator) {
-			paramsInit.set(QP.referrerOrigin, source);
-		}
-
-		let paramstring = "";
-		if (paramsInit.toString()) paramstring = "?" + paramsInit.toString();
-
 		return (
 			context.prefix.href +
 			context.interface.codecEncode(realUrl.href) +
-			paramstring +
+			proxyQuery(context, meta, options) +
 			(fragment ?? "")
 		);
 	}
@@ -411,10 +470,10 @@ export function unrewriteUrl(url: string | URL, context: ScramjetContext) {
 	} else if (String_startsWith(url, "blob:")) {
 		// realistically this shouldn't happen
 		return url;
-	} else if (String_startsWith(url, context.prefix.href + "blob:")) {
-		return url.substring(context.prefix.href.length);
-	} else if (String_startsWith(url, context.prefix.href + "data:")) {
-		return url.substring(context.prefix.href.length);
+	} else if (isUnencoded(url, context)) {
+		const [target, , fragment] = splitUnencoded(url, context);
+
+		return target + (fragment ?? "");
 	} else if (
 		String_startsWith(url, "mailto:") ||
 		String_startsWith(url, "about:")

@@ -10,7 +10,12 @@ import {
 	ScramjetFetchRequest,
 	ScramjetFetchResponse,
 } from ".";
-import { rewriteUrl, unrewriteBlob, unrewriteUrl } from "@rewriters/url";
+import {
+	rewriteUrl,
+	splitFragment,
+	unrewriteBlob,
+	unrewriteUrl,
+} from "@rewriters/url";
 import {
 	QP,
 	type QueryParamKey,
@@ -288,9 +293,7 @@ async function handleBlobOrDataUrlFetch(
 	request: ScramjetFetchRequest,
 	parsed: ScramjetFetchParsed
 ): Promise<ScramjetFetchResponse> {
-	let dataUrl = request.rawUrl.pathname.substring(
-		handler.context.prefix.pathname.length
-	);
+	let [dataUrl] = splitFragment(unrewriteUrl(request.rawUrl, handler.context));
 	let response: BareResponse;
 
 	if (dataUrl.startsWith("blob:")) {
