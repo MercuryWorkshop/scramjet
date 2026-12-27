@@ -72,15 +72,64 @@ export function isFetchPreload(getAttr: (name: string) => string | null) {
 	);
 }
 
-export const htmlRules: {
-	[key: string]: "*" | string[] | ((...any: any[]) => string | null);
+/** A value that is nothing but the whitespace HTML strips around a URL. */
+const isBlank = (value: string): boolean => {
+	for (let i = 0; i < value.length; i++) {
+		const c = String_charCodeAt(value, i);
+		if (c !== 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0c && c !== 0x0d) {
+			return false;
+		}
+	}
+
+	return true;
+};
+
+type HtmlRule = {
+	[key: string]:
+		| "*"
+		| string[]
+		| ((...any: any[]) => string | null)
+		| ((value: string) => boolean)
+		| undefined;
+	/**
+	 * Which values name nothing to fetch, for attributes where an empty one
+	 * does not mean the document's own URL. Such a value is left as it is, for
+	 * the browser to do what it does with it: fire `error`, load `about:blank`
+	 * into a frame, or nothing. Resolved, it would fetch the page itself.
+	 *
+	 * What counts is Chromium's, measured. A rule without this resolves an
+	 * empty value like any other: a hyperlink, a form's action, a base, and the
+	 * SVG references, for which Chromium does fetch the page.
+	 */
+	unfetched?: (value: string) => boolean;
 	fn: (
 		value: string,
 		context: ScramjetContext,
 		meta: URLMeta,
 		getAttr: (name: string) => string | null
 	) => string | null;
-}[] = [
+};
+
+/** What `rule` makes of an attribute's value, or null to take it away. */
+export function applyHtmlRule(
+	rule: HtmlRule,
+	value: string,
+	context: ScramjetContext,
+	meta: URLMeta,
+	getAttr: (name: string) => string | null
+): string | null {
+	if (rule.unfetched?.(value)) return value;
+
+	return rule.fn(value, context, meta, getAttr);
+}
+
+export const htmlRules: HtmlRule[] = [
+	{
+		fn: (value, context, meta) => rewriteUrl(value, context, meta),
+
+		action: ["form"],
+		formaction: ["button", "input", "textarea", "submit"],
+	},
 	{
 		// first, while the parser still has the frame's own `src` and `sandbox`,
 		// which it depends on. `client/attributes` re-runs it when they change
@@ -89,13 +138,12 @@ export const htmlRules: {
 	},
 	{
 		fn: (value, context, meta) => rewriteUrl(value, context, meta),
+		unfetched: isBlank,
 
 		// url rewrites
 		src: ["embed", "img", "frame", "input", "track"],
 		href: ["image"],
 		data: ["object"],
-		action: ["form"],
-		formaction: ["button", "input", "textarea", "submit"],
 		poster: ["video"],
 		// `image` exists in both vocabularies; the SVG one also takes the
 		// legacy spelling
@@ -165,6 +213,7 @@ export const htmlRules: {
 				isModule,
 			});
 		},
+		unfetched: isBlank,
 
 		src: ["script"],
 		// an SVG script takes its source from `href`, not `src` - and it is a
@@ -182,6 +231,9 @@ export const htmlRules: {
 
 			return url;
 		},
+		// `about:blank` is what it loads
+		unfetched: isBlank,
+
 		src: ["iframe"],
 	},
 	{
@@ -201,6 +253,9 @@ export const htmlRules: {
 
 			return rewriteUrl(value, context, meta);
 		},
+		// unlike the rest, a media element does fetch the page for `src=" "`
+		unfetched: (value) => value === "",
+
 		src: ["video", "audio", "source"],
 	},
 	{
