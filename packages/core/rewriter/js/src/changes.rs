@@ -189,7 +189,7 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 	fn into_low_level(
 		self,
 		(cfg, flags): &Self::ToLowLevelData,
-		offset: i32,
+		pos: u32,
 	) -> TransformLL<'data> {
 		use JsChangeType as Ty;
 		use TransformLL as LL;
@@ -308,7 +308,7 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 			}
 			Ty::SourceTag => LL::insert(transforms![
 				"/*scramtag ",
-				self.span.start.wrapping_add_signed(offset),
+				pos,
 				" ",
 				&flags.sourcetag,
 				"*/"
@@ -497,6 +497,12 @@ impl<'alloc: 'data, 'data> JsChanges<'alloc, 'data> {
 	#[inline]
 	pub fn mark(&self) -> usize {
 		self.inner.changes().len()
+	}
+
+	/// whether anything was changed after `mark` with no scramtag to undo it by
+	pub fn untagged_since(&self, mark: usize) -> bool {
+		let changes = &self.inner.changes()[mark..];
+		!changes.is_empty() && !changes.iter().any(|c| c.ty == JsChangeType::SourceTag)
 	}
 
 	/// whether a change added after `mark` rewrites the source starting at `pos`

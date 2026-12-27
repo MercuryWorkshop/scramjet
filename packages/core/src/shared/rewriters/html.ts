@@ -955,7 +955,10 @@ function traverseParsedHtml(
 			"language" in attribs
 		);
 		if (isScriptType(scriptBlockType)) {
-			let js = text.data;
+			// the parser this goes to makes each of these one character, which
+			// would move everything the script's sourcemap points at
+			// https://infra.spec.whatwg.org/#normalize-newlines
+			let js = text.data.replace(/\r\n?/g, "\n");
 			const module = isModuleScriptType(scriptBlockType);
 			attribs[SCRIPT_SOURCE_ATTRIBUTE] = bytesToBase64(TextEncoder_encode(js));
 			const htmlcomment = /<!--[\s\S]*?-->/g;
