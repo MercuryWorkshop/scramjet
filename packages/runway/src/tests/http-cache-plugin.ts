@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import type { Frame } from "playwright";
+import type { Frame, Page } from "playwright";
 import { playwrightTest } from "../testcommon.ts";
 
 // HttpCachePlugin sits between the transport and the page's copy of a body, and
@@ -40,6 +40,80 @@ function cacheTest(
 				await page.close();
 				server.closeAllConnections();
 				server.close();
+			}
+		},
+	});
+}
+
+type Side = {
+	/** The document `/`: a plain Chromium page, or the frame in a harness page. */
+	frame: Frame;
+	/** The page `frame` is in. */
+	page: Page;
+	/** Paths of the requests the server got, in order. */
+	requests: string[];
+};
+
+/**
+ * Runs `fn` in plain Chromium and then through scramjet with the plugin, each
+ * with a server and an origin of its own. Both have to come to `expected`.
+ */
+function sameAsChromium(
+	name: string,
+	handler: (requests: string[]) => http.RequestListener,
+	fn: (side: Side) => Promise<unknown>,
+	expected: unknown
+) {
+	return playwrightTest({
+		name: `http-cache-plugin-${name}`,
+		fn: async ({ page: harness }) => {
+			for (const side of ["chromium", "scramjet"] as const) {
+				const requests: string[] = [];
+				const handle = handler(requests);
+				const server = http.createServer((req, res) => {
+					if (req.url === "/favicon.ico") return void res.end();
+					requests.push(req.url!);
+					if (req.url !== "/") return handle(req, res);
+					res.writeHead(200, {
+						"content-type": "text/html",
+						"cache-control": "no-store",
+					});
+					res.end("<!doctype html><title>up</title>");
+				});
+				await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+				const { port } = server.address() as AddressInfo;
+				const page = await harness.context().newPage();
+				try {
+					let frame = page.mainFrame();
+					if (side === "chromium") {
+						await page.goto(`http://127.0.0.1:${port}/`);
+					} else {
+						await page.goto(new URL("/?cache", harness.url()).href);
+						await page.waitForFunction(() => (window as any).__runwayNavigate);
+						await page.evaluate(
+							([host, httpPort]) => {
+								(window as any).__runwayCleartextSite = {
+									roots: [host],
+									httpPort,
+								};
+								(window as any).__runwayNavigate(`https://${host}/`);
+							},
+							[`${name}.test`, port] as const
+						);
+						frame = (await (await page.$("#testframe"))!.contentFrame())!;
+						await frame.waitForFunction(() => document.title === "up");
+					}
+					requests.length = 0;
+					const got = JSON.stringify(await fn({ frame, page, requests }));
+					check(
+						got === JSON.stringify(expected),
+						`${side}: got ${got}, expected ${JSON.stringify(expected)}`
+					);
+				} finally {
+					await page.close();
+					server.closeAllConnections();
+					server.close();
+				}
 			}
 		},
 	});
@@ -104,6 +178,81 @@ export default [
 				new Promise((r) => setTimeout(() => r(false), 5000)),
 			]);
 			check(closed, "the download went on after the page aborted it");
+		}
+	),
+	// the network response sets its cookies, and a hit does not set them again
+	sameAsChromium(
+		"set-cookie",
+		() => (_req, res) => {
+			res.writeHead(200, {
+				"cache-control": "max-age=3600",
+				"set-cookie": ["a=1; Path=/", "b=2; Path=/"],
+			});
+			res.end("body");
+		},
+		async ({ frame, requests }) => {
+			const read = () =>
+				frame.evaluate(async () => {
+					await (await fetch("/cookies")).text();
+					return document.cookie;
+				});
+			const fromNetwork = await read();
+			await frame.evaluate(() => {
+				document.cookie = "a=; Path=/; Max-Age=0";
+				document.cookie = "b=changed; Path=/";
+			});
+			return [fromNetwork, await read(), requests];
+		},
+		["a=1; b=2", "b=changed", ["/cookies"]]
+	),
+	// all that is different about the response passed on is its body
+	cacheTest(
+		"response-kept",
+		(_req, res) => {
+			res.writeHead(200, [
+				...["cache-control", "max-age=3600"],
+				...["set-cookie", "kept=1; Path=/"],
+				...["x-twice", "1"],
+				...["x-twice", "2"],
+			]);
+			res.end("body");
+		},
+		async (frame) => {
+			const page = frame.page();
+			await page.evaluate(() => {
+				const { $scramjet, __runwayScramjetFrame } = window as any;
+				new $scramjet.Plugin("after-cache").tap(
+					__runwayScramjetFrame.hooks.fetch.preresponse,
+					(_ctx: unknown, { response }: any) => {
+						const { url, rawHeaders } = response;
+						(window as any).passedOn = { url, rawHeaders };
+					}
+				);
+			});
+			await frame.evaluate(async () => (await fetch("/kept")).text());
+			const { url, rawHeaders } = await page.evaluate(
+				() => (window as any).passedOn
+			);
+			check(url === `https://${HOST}/kept`, `url is "${url}"`);
+			const names = rawHeaders.map(([name]: string[]) => name.toLowerCase());
+			check(
+				names.filter((name: string) => name === "x-twice").length === 2 &&
+					names.includes("set-cookie"),
+				`raw headers are ${JSON.stringify(rawHeaders)}`
+			);
+			const stored = await page.evaluate(async (url) => {
+				const cache = await caches.open("scramjet-http-cache-v2");
+				const key = "https://sj-cache.invalid/" + encodeURIComponent(url);
+				const hit = await cache.match(key, { ignoreVary: true });
+				return hit && [...hit.headers.keys()];
+			}, url);
+			check(stored, "nothing was stored");
+			check(!stored!.includes("set-cookie"), "Set-Cookie was stored");
+			// a script's rewrite is reused by its URL, so a hit needs it as well
+			await page.evaluate(() => delete (window as any).passedOn);
+			await frame.evaluate(async () => (await fetch("/kept")).text());
+			const hit = await page.evaluate(() => (window as any).passedOn.url);
+			check(hit === url, `url is "${hit}" on a hit`);
 		}
 	),
 ];

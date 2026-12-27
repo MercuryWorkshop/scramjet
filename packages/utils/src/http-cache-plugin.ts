@@ -411,6 +411,8 @@ export class HttpCachePlugin extends ManagedPlugin {
 				})
 			);
 
+			earlyResponse.url = props.url.href;
+
 			this.cameFromCache.set(req, true);
 			props.earlyResponse = earlyResponse;
 		});
@@ -469,12 +471,11 @@ export class HttpCachePlugin extends ManagedPlugin {
 			// other into the cache. Draining it first held the page's copy
 			// back until the whole body had downloaded, which for a document
 			// is its first byte arriving after its last.
-			props.response = BareResponse.fromNativeResponse(
-				new Response(splitBody(props.response.body, store), {
-					status,
-					statusText,
-					headers,
-				})
+			const { url, redirected } = props.response;
+			props.response = Object.assign(
+				new BareResponse(splitBody(props.response.body, store), props.response),
+				// what a `Response` can't be made with, `Set-Cookie` among it
+				{ url, redirected, rawHeaders }
 			);
 		});
 	}
