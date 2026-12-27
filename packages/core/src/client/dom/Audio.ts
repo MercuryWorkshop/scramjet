@@ -7,10 +7,10 @@ export default function (client: ScramjetClient, _self: Self) {
 		@Constructor("optional DOMString")
 		static konstructor(url?: string) {
 			// `undefined` is the argument being absent, which leaves the media
-			// element with no source at all. An explicit "" is *given* - it is a
-			// real URL that resolves to the document's own - so it is rewritten
-			// like any other, where a truthiness test read it as absent.
-			return new this(url === undefined ? undefined : client.rewriteUrl(url));
+			// element with no source at all. An explicit "" is *given*, as a
+			// `src` that fires `error` and fetches nothing, so it goes to the
+			// native as it is - see `unfetched` in `shared/htmlRules`.
+			return new this(url && client.rewriteUrl(url));
 		}
 	});
 }

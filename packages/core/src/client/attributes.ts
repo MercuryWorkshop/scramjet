@@ -29,7 +29,7 @@
  */
 
 import type { ScramjetClient } from "@client/index";
-import { htmlRules } from "@/shared/htmlRules";
+import { applyHtmlRule, htmlRules } from "@/shared/htmlRules";
 import {
 	SCRIPT_SOURCE_ATTRIBUTE,
 	eventAttributes,
@@ -322,7 +322,7 @@ export class AttributeLayer {
 			if (selector !== "*" && Array_indexOf(selector, tag) === -1) continue;
 
 			return (value) =>
-				rule.fn(value, client.context, client.meta, (other) =>
+				applyHtmlRule(rule, value, client.context, client.meta, (other) =>
 					this.get(element, other)
 				);
 		}
