@@ -131,6 +131,35 @@ check("data", await answer(() => new Worker(asked, { type: "module" })), asked);
 }`
 	),
 	page(
+		"imports",
+		`const s = "import a from '" + O + "/lib.js'; const b = await import('" + O + "/lib.js'); postMessage(a + (a === b.default))";
+for (const [label, make] of Object.entries({ blob, data, base64 })) {
+	check(label, await answer(() => new Worker(make(s), { type: "module" })), "libtrue");
+}
+check("another origin's, which imports", await answer(() => new Worker(blob("import v from '" + X + "/deep.js'; postMessage(v)"), { type: "module" })), "deep+lib");
+check("a blob", await answer(() => new Worker(blob("import v from '" + blob("export default 9") + "'; postMessage(v)"), { type: "module" })), 9);
+check("shared", await answer(() => new SharedWorker(blob("import v from '" + O + "/lib.js'; " + SHARED("v")), { type: "module" })), "lib");`
+	),
+	page(
+		"http-imports-and-redirect",
+		`check("imports", await answer(() => new Worker("/entry.js", { type: "module" })), "lib");
+check("redirect", await answer(() => new Worker("/redirect.js", { type: "module" })), "lib");`
+	),
+	page(
+		"request-headers",
+		`const from = (url) => "import v from '" + url + "/headers.js'; postMessage(v)";
+check("blob", await answer(() => new Worker(blob(from(X)), { type: "module" })),
+	"origin=" + O + " referer= sec-fetch-dest=worker sec-fetch-mode=cors sec-fetch-site=cross-site");`
+	),
+	page(
+		// a data: worker's own requests have an opaque origin, but Chromium
+		// sends its creator's with what it imports statically
+		"request-headers-data",
+		`const from = (url) => "import v from '" + url + "/headers.js'; postMessage(v)";
+check("data", await answer(() => new Worker(data(from(X)), { type: "module" })),
+	"origin=" + O + " referer= sec-fetch-dest=worker sec-fetch-mode=cors sec-fetch-site=cross-site");`
+	),
+	page(
 		// more than a request to the service worker can carry
 		"data-over-2mb",
 		`const text = await (await fetch("data:text/plain," + "x".repeat(2200000) + "?y")).text();

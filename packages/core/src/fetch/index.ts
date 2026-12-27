@@ -82,6 +82,8 @@ export interface ScramjetFetchParsed {
 
 	meta: URLMeta;
 	isModule: boolean;
+	/** a module that a module worker imports, rather than the worker's script */
+	isWorkerImport: boolean;
 	isFakeDataURL: boolean;
 }
 

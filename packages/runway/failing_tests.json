@@ -377,7 +377,7 @@
 		"unsafeprops-proxy-set-trap-key",
 		"unsafeprops-super",
 		"urlfidelity-empty-query",
-		"workers-module-with-static-import",
+		"worker-url-request-headers-data",
 		"wpt-cookies-encoding-charset-html",
 		"wpt-cookies-prefix-__host-document-cookie-https-html",
 		"wpt-cookies-prefix-__secure-document-cookie-https-html",

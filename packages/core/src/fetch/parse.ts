@@ -185,6 +185,16 @@ export function parseRequest(
 		(params.destination as RequestDestination | undefined) ||
 		request.rawDestination;
 
+	const isModule =
+		params.isModule === "module" || isUnmarkedModule(request, params);
+	// the browser gives what a module worker imports the worker's own
+	// destination. Only the worker's script has it stamped on as well, by the
+	// constructor
+	const isWorkerImport =
+		isModule &&
+		!params.destination &&
+		(destination === "worker" || destination === "sharedworker");
+
 	const meta: URLMeta = {
 		origin: url,
 		base: url,
@@ -199,7 +209,7 @@ export function parseRequest(
 		initiatorOrigin: subresourceInitiator(
 			request,
 			params,
-			destination,
+			isWorkerImport ? "script" : destination,
 			handler
 		),
 	};
@@ -207,7 +217,8 @@ export function parseRequest(
 	const parsed: ScramjetFetchParsed = {
 		meta,
 		url,
-		isModule: params.isModule === "module" || isUnmarkedModule(request, params),
+		isModule,
+		isWorkerImport,
 		referrerSourceUrl,
 		initialReferrerPolicy: params.referrerPolicy,
 		hadExtraParams,
