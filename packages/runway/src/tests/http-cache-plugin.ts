@@ -119,6 +119,45 @@ function sameAsChromium(
 	});
 }
 
+/** A response with these headers, and the number of this request as its body. */
+const counted =
+	(headers: http.OutgoingHttpHeaders) =>
+	(requests: string[]): http.RequestListener =>
+	(_req, res) => {
+		res.writeHead(200, { "content-type": "text/html", ...headers });
+		res.end(`<!doctype html><title>${requests.length}</title>`);
+	};
+
+/** What `fetch` answers, by the request number `counted` put in it. */
+const get = (frame: Frame, path: string, init?: RequestInit) =>
+	frame.evaluate(
+		async ([path, init]) => {
+			const text = await (await fetch(path, init)).text();
+			return Number(/\d+/.exec(text)![0]);
+		},
+		[path, init] as const
+	);
+
+/** Navigates by a script of the page's, and waits for the next document. */
+const navigate = (frame: Frame, js: string) =>
+	Promise.all([
+		frame.waitForNavigation(),
+		frame.evaluate((js) => {
+			const s = document.createElement("script");
+			s.textContent = `setTimeout(() => { ${js} })`;
+			document.body.append(s);
+		}, js),
+	]);
+
+/** Fetches `/r` twice, `wait` ms apart. */
+const twice =
+	(wait = 0) =>
+	async ({ frame }: Side) => {
+		const first = await get(frame, "/r");
+		await new Promise((r) => setTimeout(r, wait));
+		return [first, await get(frame, "/r")];
+	};
+
 function check(condition: unknown, message: string) {
 	if (!condition) throw new Error(message);
 }
@@ -254,5 +293,103 @@ export default [
 			const hit = await page.evaluate(() => (window as any).passedOn.url);
 			check(hit === url, `url is "${hit}" on a hit`);
 		}
+	),
+	sameAsChromium(
+		"max-age",
+		counted({ "cache-control": "max-age=3600" }),
+		twice(),
+		[1, 1]
+	),
+	sameAsChromium(
+		"s-maxage-is-for-shared-caches",
+		counted({ "cache-control": "max-age=0, s-maxage=31536000" }),
+		twice(),
+		[1, 2]
+	),
+	sameAsChromium(
+		"s-maxage-alone",
+		counted({ "cache-control": "s-maxage=31536000" }),
+		twice(),
+		[1, 2]
+	),
+	sameAsChromium(
+		"immutable-expires",
+		counted({ "cache-control": "max-age=1, immutable" }),
+		twice(2100),
+		[1, 2]
+	),
+	sameAsChromium(
+		"no-cache",
+		counted({ "cache-control": "no-cache, max-age=3600" }),
+		twice(),
+		[1, 2]
+	),
+	sameAsChromium(
+		"must-revalidate",
+		counted({ "cache-control": "max-age=1, must-revalidate" }),
+		twice(2100),
+		[1, 2]
+	),
+	sameAsChromium(
+		"vary-cookie",
+		counted({ "cache-control": "max-age=3600", vary: "Cookie" }),
+		async ({ frame }) => {
+			const signedOut = [await get(frame, "/r"), await get(frame, "/r")];
+			await frame.evaluate(() => void (document.cookie = "user=1; Path=/"));
+			await new Promise((r) => setTimeout(r, 300));
+			const signedIn = [await get(frame, "/r"), await get(frame, "/r")];
+			await frame.evaluate(() => void (document.cookie = "user=2; Path=/"));
+			await new Promise((r) => setTimeout(r, 300));
+			return [signedOut, signedIn, await get(frame, "/r")];
+		},
+		[[1, 1], [2, 2], 3]
+	),
+	...["POST", "PUT", "DELETE", "PATCH"].map((method) =>
+		sameAsChromium(
+			`${method.toLowerCase()}-drops-entry`,
+			counted({ "cache-control": "max-age=3600" }),
+			async ({ frame }) => {
+				const before = await get(frame, "/r");
+				await get(frame, "/r", { method, body: "a=1" });
+				return [before, await get(frame, "/r"), await get(frame, "/r")];
+			},
+			[1, 3, 3]
+		)
+	),
+	sameAsChromium(
+		"failed-post-keeps-entry",
+		(requests) => (req, res) => {
+			res.writeHead(req.method === "POST" ? 500 : 200, {
+				"cache-control": "max-age=3600",
+			});
+			res.end(String(requests.length));
+		},
+		async ({ frame }) => {
+			const before = await get(frame, "/r");
+			await get(frame, "/r", { method: "POST" });
+			return [before, await get(frame, "/r")];
+		},
+		[1, 1]
+	),
+	sameAsChromium(
+		"reload",
+		counted({ "cache-control": "max-age=3600" }),
+		async ({ frame, requests }) => {
+			await navigate(frame, `location.href = "/page";`);
+			await navigate(frame, `location.reload();`);
+			return requests;
+		},
+		["/page", "/page"]
+	),
+	sameAsChromium(
+		"back",
+		counted({ "cache-control": "max-age=3600" }),
+		async ({ frame, requests }) => {
+			await navigate(frame, `location.href = "/page";`);
+			await navigate(frame, `location.href = "/next";`);
+			await navigate(frame, `history.back();`);
+			return requests;
+		},
+		["/page", "/next"]
 	),
 ];
