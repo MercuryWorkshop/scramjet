@@ -1,5 +1,5 @@
 import http from "http";
-import { playwrightTest } from "../../../testcommon.ts";
+import { listen, playwrightTest } from "../../../testcommon.ts";
 
 // Functional effect (ignoring the pageerrors) of the touched-frame crash on a
 // classic script's dynamic import() - the crazygames gameframe pattern.
@@ -7,10 +7,7 @@ export default [
 	playwrightTest({
 		name: "rv5-touched2-dynimport",
 		fn: async ({ page, navigate }) => {
-			const base = Number(process.env.RUNWAY_PORT_BASE) + 64;
-			const A = base,
-				B = base + 1;
-			const mk = (port: number) =>
+			const mk = () =>
 				http.createServer((req, res) => {
 					const path = (req.url || "/").split("?")[0];
 					const js = (b: string) => {
@@ -55,10 +52,10 @@ export default [
 						res.end();
 					}
 				});
-			const sa = mk(A),
-				sb = mk(B);
-			await new Promise<void>((r) => sa.listen(A, () => r()));
-			await new Promise<void>((r) => sb.listen(B, () => r()));
+			const sa = mk(),
+				sb = mk();
+			const A = await listen(sa),
+				B = await listen(sb);
 			const reqs: string[] = [];
 			page.on("request", (r: any) => {
 				const u = decodeURIComponent(r.url());

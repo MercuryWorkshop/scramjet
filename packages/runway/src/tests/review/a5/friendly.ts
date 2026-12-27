@@ -1,12 +1,10 @@
 import http from "http";
-import { playwrightTest } from "../../../testcommon.ts";
+import { listen, playwrightTest } from "../../../testcommon.ts";
 
 export default [
 	playwrightTest({
 		name: "rv5-friendly-debug",
 		fn: async ({ page, navigate }) => {
-			const base = Number(process.env.RUNWAY_PORT_BASE) + 62;
-			const A = base;
 			const s = http.createServer((req, res) => {
 				const path = (req.url || "/").split("?")[0];
 				if (path === "/") {
@@ -27,7 +25,7 @@ export default [
 					res.end(`parent.__adlib = location.href;`);
 				}
 			});
-			await new Promise<void>((r) => s.listen(A, () => r()));
+			const A = await listen(s);
 			const log: string[] = [];
 			page.on("request", (r: any) => {
 				if (r.url().includes("adlib")) log.push("REQ " + r.url());

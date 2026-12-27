@@ -43,6 +43,18 @@ function writeBlock(
 	);
 }
 
+/** What `promise` settles to, or "timeout" when that takes longer than `ms`. */
+async function within<T>(
+	promise: Promise<T>,
+	ms: number
+): Promise<T | "timeout"> {
+	let timer: NodeJS.Timeout;
+	const timeout = new Promise<"timeout">((resolve) => {
+		timer = setTimeout(() => resolve("timeout"), ms);
+	});
+	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** Exit once everything written so far has been flushed; plain `process.exit` can drop the tail of piped output. */
 async function exit(code: number): Promise<never> {
 	await Promise.all(
@@ -947,7 +959,7 @@ async function main() {
 
 			const start = Date.now();
 			const output: string[] = [];
-			const result = await testOutput.run(output, async () => {
+			const running = testOutput.run(output, async () => {
 				let result: TestResult | { status: "error"; message: string } | null =
 					null;
 				let started = false;
@@ -1089,6 +1101,26 @@ async function main() {
 				}
 				return result;
 			});
+
+			// The harness has its own limit and reports first; this one is for a
+			// test that hangs anywhere else.
+			const limit = (test.timeoutMs ?? 30000) + 90000;
+			let result = await within(running, limit);
+			if (result === "timeout") {
+				result = {
+					status: "fail",
+					message: `Test timed out after ${limit}ms`,
+				};
+				// Without its pages the test's pending browser calls reject, so
+				// that its own cleanup runs
+				const pages = testPages;
+				testPages = null;
+				await within(
+					Promise.all([pages?.scramjet.cleanup(), pages?.bare?.cleanup()]),
+					5000
+				);
+				await within(running, 5000);
+			}
 
 			const duration = Date.now() - start;
 			const finalResult =

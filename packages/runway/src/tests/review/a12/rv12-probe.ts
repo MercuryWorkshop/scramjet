@@ -1,11 +1,10 @@
-import { playwrightTest } from "../../../testcommon.ts";
+import { listen, playwrightTest } from "../../../testcommon.ts";
 import http from "http";
 import fs from "fs";
 
 // Generic probe (a1/probe.ts + shared-worker console capture).
 // PROBE_JS=<file> evaluated in the proxied frame after load; PROBE_HTML=<file>
 // served at /; PROBE_FILES=/route=file[=type],...; PROBE_OUT=<file>.
-const probePort = Number(process.env.RUNWAY_PORT_BASE ?? 4500) + 150;
 
 export default [
 	playwrightTest({
@@ -63,7 +62,7 @@ export default [
 					res.end("nf");
 				}
 			});
-			await new Promise<void>((r) => server.listen(probePort, () => r()));
+			const probePort = await listen(server);
 			const logs: string[] = [];
 			page.on("console", (m) =>
 				logs.push(`[${m.type()}] ${m.text()}`.slice(0, 500))
