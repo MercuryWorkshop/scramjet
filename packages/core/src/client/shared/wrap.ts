@@ -182,13 +182,15 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 	);
 
 	// location = "..." can't be rewritten as wrapfn(location) = ..., so instead it will actually be rewritten as
-	// ((t)=>$scramjet$tryset(location,"+=",t)||location+=t)(...);
+	// ((t)=>($scramjet$tryset(location,"=",t)||(location=t),t))(...);
 	// it has to be a discrete function because there's always the possibility that "location" is a local variable
 	// we have to use an IIFE to avoid duplicating side-effects in the getter
 	Object_defineProperty(self, client.config.globals.trysetfn, {
 		value: function (lhs: any, op: string, rhs: any) {
-			if (client.box.locations.has(lhs)) {
-				lhs.href = rhs;
+			// the real location, whose own setter resolves against the proxy's URL
+			const owner = client.box.locations.get(lhs);
+			if (owner) {
+				owner.url = rhs;
 				return true;
 			}
 
