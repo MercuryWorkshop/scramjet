@@ -1,5 +1,6 @@
 import { createStore, css, type Component } from "dreamland/core";
 import type { IncumbencyMode, ScramjetFlags } from "@mercuryworkshop/scramjet";
+import { defaultConfig, defaultConfigDev } from "@mercuryworkshop/scramjet";
 import { cachePlugin, controller } from "..";
 import { defaultScramjetConfig } from "../store";
 
@@ -71,11 +72,25 @@ const FlagEditor: Component<
 		Object.assign(controller.scramjetConfig.flags, flagStore);
 	};
 
-	const resetToDefaults = () => {
-		Object.assign(flagStore, {
-			...defaultScramjetConfig.flags,
-		});
+	const setAllFlags = (flags: ScramjetFlags) => {
+		Object.assign(flagStore, flags);
 		Object.assign(controller.scramjetConfig.flags, flagStore);
+	};
+
+	const presetButton = (name: string, flags: ScramjetFlags) => {
+		const keys = Object.keys(flags) as Array<keyof ScramjetFlags>;
+		const [first, ...rest] = keys.map((flag) => use(flagStore[flag]));
+		return (
+			<button
+				class="reset-button"
+				aria-pressed={first
+					.zip(...rest)
+					.map(() => `${keys.every((flag) => flagStore[flag] === flags[flag])}`)}
+				on:click={() => setAllFlags(flags)}
+			>
+				{name}
+			</button>
+		);
 	};
 
 	const bustCache = async () => {
@@ -118,9 +133,19 @@ const FlagEditor: Component<
 							<button class="cache-bust-button" on:click={bustCache}>
 								Bust Cache
 							</button>
-							<button class="reset-button" on:click={resetToDefaults}>
-								Reset to Defaults
-							</button>
+							{import.meta.env.DEV ? (
+								<div class="preset-switch">
+									{presetButton("Prod", defaultConfig.flags)}
+									{presetButton("Dev", defaultConfigDev.flags)}
+								</div>
+							) : (
+								<button
+									class="reset-button"
+									on:click={() => setAllFlags(defaultScramjetConfig.flags)}
+								>
+									Reset to Defaults
+								</button>
+							)}
 						</div>
 					</div>
 					{use(this.cacheBustStatus).andThen(
@@ -163,7 +188,7 @@ const FlagEditor: Component<
 									<label class="flag-item">
 										<input
 											type="checkbox"
-											checked={use(flagStore[flag])}
+											attr:checked={use(flagStore[flag])}
 											on:change={(e: Event) =>
 												setFlag(flag, (e.target as HTMLInputElement).checked)
 											}
@@ -290,6 +315,24 @@ FlagEditor.style = css`
 
 	.reset-button:hover {
 		background: #666;
+	}
+
+	.preset-switch {
+		display: flex;
+	}
+
+	.preset-switch .reset-button:first-child {
+		border-radius: 4px 0 0 4px;
+	}
+
+	.preset-switch .reset-button:last-child {
+		border-left: none;
+		border-radius: 0 4px 4px 0;
+	}
+
+	.preset-switch .reset-button[aria-pressed="true"] {
+		background: #ddd;
+		color: #111;
 	}
 
 	.header-actions {
