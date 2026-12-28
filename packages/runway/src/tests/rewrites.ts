@@ -1,4 +1,4 @@
-import { basicTest } from "../testcommon.ts";
+import { basicTest, htmlTest } from "../testcommon.ts";
 
 export default [
 	// ===========================================
@@ -61,5 +61,27 @@ export default [
           checkglobal(window[key]);
         }
     `,
+	}),
+
+	// a script that can't be rewritten leaves the rewriter working for the next
+	htmlTest({
+		name: "rewriter-after-failed-rewrite",
+		html: `<!doctype html>
+<script>
+	const failed = new Promise((resolve) => {
+		addEventListener("error", (e) => {
+			e.preventDefault();
+			resolve(e.error.name);
+		});
+	});
+</script>
+<script type="module">import "http://[";</script>
+<script>const href = location.href.split("#")[0];</script>
+<script>
+	runTest(async () => {
+		assertConsistent("error", await failed);
+		assertConsistent("href", href);
+	}, true);
+</script>`,
 	}),
 ];

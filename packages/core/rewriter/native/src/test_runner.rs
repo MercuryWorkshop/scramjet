@@ -144,6 +144,25 @@ function check(val) {
 	}
 
 	#[test]
+	fn rewrites_after_a_failed_one() {
+		let opts = RewriterOptions {
+			is_module: true,
+			..RewriterOptions::default()
+		};
+		let rewriter = NativeRewriter::new(&opts);
+
+		rewriter
+			.rewrite("top; import \"http://[\";", &opts)
+			.unwrap_err();
+
+		let rewritten = rewriter.rewrite("x = location;", &opts).unwrap();
+		assert_eq!(
+			std::str::from_utf8(&rewritten.js).unwrap(),
+			"x = $wrap(location);"
+		);
+	}
+
+	#[test]
 	fn rewrite_tests() {
 		let files = fs::read_dir("./tests").unwrap();
 
