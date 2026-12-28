@@ -5,6 +5,7 @@ import {
 	String_split,
 	String_toLowerCase,
 } from "./snapshot";
+import { sandboxesOrigin } from "./sandbox";
 import type { URLMeta } from "@rewriters/url";
 
 /**
@@ -23,17 +24,7 @@ function frameOrigin(
 	getAttr: (name: string) => string | null
 ): string | null {
 	const sandbox = getAttr("sandbox");
-	if (sandbox !== null) {
-		const tokens: string[] = String_split(
-			String_toLowerCase(sandbox),
-			new _RegExp("[\\t\\n\\f\\r ]+")
-		);
-		let opaque = true;
-		for (const token of drain(tokens)) {
-			if (token === "allow-same-origin") opaque = false;
-		}
-		if (opaque) return null;
-	}
+	if (sandbox !== null && sandboxesOrigin(sandbox)) return null;
 
 	const src = getAttr("src");
 	if (getAttr("srcdoc") === null && src) {

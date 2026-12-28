@@ -232,7 +232,7 @@ export default function (client: ScramjetClient, self: Self) {
 			ctx.args[0] = {
 				$scramjet$messagetype: "window",
 				// TODO: need to actually look up the broadcastchannel itself in box i think
-				$scramjet$origin: client.url.origin,
+				$scramjet$origin: client.siteOrigin ?? "null",
 				$scramjet$data: ctx.args[0],
 			};
 		},

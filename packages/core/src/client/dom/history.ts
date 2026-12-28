@@ -12,12 +12,12 @@ export default function (client: ScramjetClient, _self: Self) {
 	const stateUrlRejected = (
 		method: string,
 		url: string,
-		documentUrl: URL
+		{ url: documentUrl, siteOrigin }: ScramjetClient
 	): DOMException =>
 		client.errors.domException("SecurityError", {
 			execute: method,
 			on: "History",
-			detail: `A history state object with URL '${url}' cannot be created in a document with origin '${documentUrl.origin}' and URL '${documentUrl.href}'.`,
+			detail: `A history state object with URL '${url}' cannot be created in a document with origin '${siteOrigin ?? "null"}' and URL '${documentUrl.href}'.`,
 			caller: resolveStateUrl,
 		});
 
@@ -55,11 +55,11 @@ export default function (client: ScramjetClient, _self: Self) {
 			// as its parser got - "http://" comes back as "http:", "http://[" as
 			// "http://[/" - which the standard parser cannot reproduce because it
 			// simply throws, so the argument is reported verbatim instead
-			throw stateUrlRejected(method, url, documentUrl);
+			throw stateUrlRejected(method, url, relevantclient);
 		}
 
 		if (!canHaveItsURLRewritten(documentUrl, parsed)) {
-			throw stateUrlRejected(method, parsed.href, documentUrl);
+			throw stateUrlRejected(method, parsed.href, relevantclient);
 		}
 
 		let urls = client.box.historyUrls.get(relevantclient);

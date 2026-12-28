@@ -1,5 +1,8 @@
 import { ScramjetClient } from "@client/index";
 
+export const enabled = (client: ScramjetClient) =>
+	client.flagEnabled("antiAntiDebugger");
+
 export default function (client: ScramjetClient) {
 	client.Proxy("console.clear", {
 		apply(ctx) {

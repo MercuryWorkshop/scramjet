@@ -44,6 +44,8 @@ const flagDescriptions: Record<keyof ScramjetFlags, string> = {
 	debugTrampolines: "Show proxied api in stack traces (debug feature)",
 	debugSourceURL:
 		"Make debugger recognize javascript source urls consistently (debug feature)",
+	antiAntiDebugger:
+		"keep sites from clearing the console or replacing console.log (debug feature)",
 	incumbency:
 		"how a stack frame is traced back to the script that owns it, for identifying the incumbent settings object",
 };

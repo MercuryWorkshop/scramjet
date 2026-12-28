@@ -71,27 +71,13 @@ export default function (client: ScramjetClient, _self: Self) {
 			// `dom/document.ts` accepts a relaxation and then drops it on the
 			// floor - relaxing the proxy's origin would relax it for every site
 			// at once - so no proxied document ever has one to fold in.
-			// `siteOrigin` rather than `url.origin`, because an about:blank or
-			// about:srcdoc document on either side of the comparison inherits
-			// its embedder's origin instead of having one
-			const embedderOrigin = embedder.siteOrigin;
-			const ownOrigin = client.siteOrigin;
-
 			// `client` rather than the receiver: step 5 compares against the
 			// *current settings object*, which is the realm that made the call,
 			// and an interceptor is installed once per realm.
 			//
-			// A null on either side rejects. It is not "cannot tell" - it is a
-			// document whose origin is definitely not any proxied site's, and
-			// nothing is same origin-domain with one of those, so step 5 hides
-			// the container exactly as it would for a mismatch
-			if (
-				embedderOrigin === null ||
-				ownOrigin === null ||
-				embedderOrigin !== ownOrigin
-			) {
-				return null;
-			}
+			// The keys rather than `url.origin`: either document may have
+			// inherited its origin, and an opaque one is the same only as itself
+			if (embedder.originKey !== client.originKey) return null;
 
 			return container;
 		}

@@ -1,6 +1,7 @@
 import { ScramjetClient } from "@client/index";
 import { Constructor, Type } from "@client/webidl";
 import { readEventSourceInit } from "@client/helpers";
+import { _URL } from "@/shared/snapshot";
 
 export const enabled = (client: ScramjetClient, self: Self) =>
 	"EventSource" in self;
@@ -12,13 +13,20 @@ export default function (client: ScramjetClient) {
 		static konstructor(url: string, eventSourceInitDict?: EventSourceInit) {
 			const { withCredentials } = readEventSourceInit(eventSourceInitDict);
 
-			return new this(
+			const source = new this(
 				client.rewriteUrl(url, {
 					mode: "cors",
 					credentials: withCredentials ? "include" : undefined,
 				}),
 				{ withCredentials }
 			);
+			client.box.streamOrigins.set(
+				source,
+				new _URL(client.unrewriteUrl(new client.native.EventSource(source).url))
+					.origin
+			);
+
+			return source;
 		}
 
 		@Type("USVString")

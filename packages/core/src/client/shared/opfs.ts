@@ -13,6 +13,11 @@ export default function (client: ScramjetClient) {
 		@Returns("Promise<FileSystemDirectoryHandle>")
 		async getDirectory(): Promise<FileSystemDirectoryHandle> {
 			const root = await super.getDirectory();
+			client.refuseOpaqueOrigin(
+				{},
+				"Storage directory access is denied because the context is sandboxed and lacks the 'allow-same-origin' flag."
+			);
+
 			// through the native rather than off the handle. `FileSystemDirectory
 			// Handle.prototype.getDirectoryHandle` is page-writable, and it is
 			// the only thing between the page and the *unscoped* root it was
