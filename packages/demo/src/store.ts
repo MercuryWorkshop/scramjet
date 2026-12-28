@@ -1,4 +1,5 @@
 import { createStore } from "dreamland/core";
+import { defaultConfig, defaultConfigDev } from "@mercuryworkshop/scramjet";
 
 export type AvailableTransports = "libcurl" | "epoxy";
 
@@ -13,6 +14,10 @@ const DEFAULT_WISP_URL = import.meta.env.VITE_WISP_URL;
 const DEFAULT_TRANSPORT: AvailableTransports = "libcurl";
 const DEFAULT_HOME_URL = "https://google.com";
 const DEFAULT_MAX_REQUESTS = 200;
+
+export const defaultScramjetConfig = import.meta.env.DEV
+	? defaultConfigDev
+	: defaultConfig;
 
 export const demoSettingsStore = createStore(
 	{
