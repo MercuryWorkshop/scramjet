@@ -100,6 +100,49 @@ function check(val) {
 		rewriter.rewrite_default(source_text).unwrap();
 	}
 
+	/// A bare specifier is the import map's to resolve, in whichever statement
+	/// it is written.
+	#[test]
+	fn module_specifiers() {
+		let opts = RewriterOptions {
+			prefix: String::from("/scrammedjet/"),
+			base: String::from("https://google.com/glorngle/si.js"),
+			is_module: true,
+			..RewriterOptions::default()
+		};
+
+		for statement in [
+			"import x from",
+			"import",
+			"export { x } from",
+			"export * from",
+			"export * as x from",
+		] {
+			for (specifier, expected) in [
+				("bare", "bare"),
+				("@scope/pkg/file.js", "@scope/pkg/file.js"),
+				(
+					"./a.js",
+					"/scrammedjet/https%3A%2F%2Fgoogle.com%2Fglorngle%2Fa.js",
+				),
+				("/a.js", "/scrammedjet/https%3A%2F%2Fgoogle.com%2Fa.js"),
+				(
+					"https://b.example/a.js",
+					"/scrammedjet/https%3A%2F%2Fb.example%2Fa.js",
+				),
+			] {
+				let rewriter = NativeRewriter::new(&opts);
+				let source = format!("{statement} \"{specifier}\";");
+				let rewritten = rewriter.rewrite(&source, &opts).unwrap();
+				let js = std::str::from_utf8(&rewritten.js).unwrap();
+				assert!(
+					js.contains(&format!("{statement} \"{expected}\"")),
+					"{source} became {js}"
+				);
+			}
+		}
+	}
+
 	#[test]
 	fn rewrite_tests() {
 		let files = fs::read_dir("./tests").unwrap();

@@ -1,6 +1,17 @@
 import http from "http";
-import type { AddressInfo, Socket } from "node:net";
+import type { AddressInfo, Server, Socket } from "node:net";
 import type { FrameLocator, Page } from "playwright";
+
+/** Starts a test's own server on a free port, and returns the port. */
+export function listen(server: Server): Promise<number> {
+	return new Promise((resolve, reject) => {
+		server.once("error", reject);
+		server.listen(0, () => {
+			server.off("error", reject);
+			resolve((server.address() as AddressInfo).port);
+		});
+	});
+}
 
 export type TestContext = {
 	/** The Playwright page object for the harness */
@@ -275,10 +286,12 @@ export function playwrightTest(props: {
 	fn: (ctx: TestContext) => Promise<void>;
 	hostname?: string;
 	cleartextHosts?: string[];
+	timeoutMs?: number;
 }): Test {
 	return {
 		name: props.name,
 		port: 0, // Not used for playwright tests
+		timeoutMs: props.timeoutMs,
 		hostname: props.hostname,
 		cleartextHosts: props.cleartextHosts,
 		async start() {

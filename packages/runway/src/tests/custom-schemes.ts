@@ -1,26 +1,21 @@
-import { playwrightTest } from "../testcommon.ts";
+import { listen, playwrightTest } from "../testcommon.ts";
 import http from "http";
 import type { CDPSession } from "playwright";
 
-let testServerPort = 9100;
-
 // Helper to create a test server that serves pages with custom scheme links
-function createTestServer(
+async function createTestServer(
 	htmlContent: string
 ): Promise<{ server: http.Server; port: number }> {
-	const port = testServerPort++;
-	return new Promise((resolve) => {
-		const server = http.createServer((req, res) => {
-			if (req.url === "/") {
-				res.writeHead(200, { "Content-Type": "text/html" });
-				res.end(htmlContent);
-			} else {
-				res.writeHead(404);
-				res.end("Not found");
-			}
-		});
-		server.listen(port, () => resolve({ server, port }));
+	const server = http.createServer((req, res) => {
+		if (req.url === "/") {
+			res.writeHead(200, { "Content-Type": "text/html" });
+			res.end(htmlContent);
+		} else {
+			res.writeHead(404);
+			res.end("Not found");
+		}
 	});
+	return { server, port: await listen(server) };
 }
 
 // Helper to set up CDP session and intercept frame navigation requests

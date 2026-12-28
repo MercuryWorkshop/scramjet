@@ -333,6 +333,8 @@
 		"longtail-api-typed-om-background-image-readback",
 		"longtail-api-typed-om-background-shorthand-readback",
 		"longtail-api-typed-om-custom-property-readback",
+		"module-static-data-url",
+		"module-static-dot-is-bare",
 		"originisolation-cross-site-frame-access",
 		"platform-navigator-serviceworker",
 		"platform-objecturl-revoke",

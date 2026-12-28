@@ -80,6 +80,7 @@ const exports_default = [
 
 const timing = playwrightTest({
 	name: "rv9-probe-time",
+	timeoutMs: 240000,
 	fn: async ({ page, frame, navigate }) => {
 		const url = process.env.PROBE_URL ?? "https://www.cnn.com/";
 		const t0 = Date.now();

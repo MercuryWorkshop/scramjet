@@ -114,7 +114,8 @@ impl NativeRewriter {
 	}
 
 	pub fn unrewrite(res: &RewriteResult) -> Vec<u8> {
-		let js = res.js.as_slice();
+		// the map is in the units of a JavaScript string
+		let js: Vec<u16> = str::from_utf8(&res.js).unwrap().encode_utf16().collect();
 		let mut map = res.sourcemap.as_slice();
 		let rewrite_cnt = map.get_u32_le();
 		let mut rewrites = Vec::with_capacity(rewrite_cnt as usize);
@@ -146,7 +147,7 @@ impl NativeRewriter {
 			}
 		}
 
-		let mut out = Vec::with_capacity(res.js.len());
+		let mut out: Vec<u16> = Vec::with_capacity(js.len());
 
 		let mut cursor: u32 = 0;
 
@@ -158,7 +159,7 @@ impl NativeRewriter {
 				}
 				RewriteType::Replace { start, end, str } => {
 					out.extend_from_slice(&js[cursor as usize..start as usize]);
-					out.extend_from_slice(&str);
+					out.extend(str::from_utf8(str).unwrap().encode_utf16());
 					cursor = end;
 				}
 			}
@@ -166,6 +167,6 @@ impl NativeRewriter {
 
 		out.extend_from_slice(&js[cursor as usize..]);
 
-		out.to_vec()
+		String::from_utf16(&out).unwrap().into_bytes()
 	}
 }
