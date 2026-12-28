@@ -294,11 +294,19 @@ export default function (client: ScramjetClient, self: Self) {
 	// property, and keeps its place in the window's own key order. `ctx.get()`
 	// also keeps the native's brand check and its SecurityError for a document
 	// that may not use storage.
-	const trap: Trap<"localStorage" | "sessionStorage"> = {
+	const trap = (
+		name: "localStorage" | "sessionStorage"
+	): Trap<"localStorage" | "sessionStorage"> => ({
 		get(ctx) {
-			return wrap(ctx.get() as Storage);
+			const area = ctx.get() as Storage;
+			client.refuseOpaqueOrigin(
+				{ read: name, on: "Window" },
+				"The document is sandboxed and lacks the 'allow-same-origin' flag."
+			);
+
+			return wrap(area);
 		},
-	};
-	client.Trap("localStorage", trap);
-	client.Trap("sessionStorage", trap);
+	});
+	client.Trap("localStorage", trap("localStorage"));
+	client.Trap("sessionStorage", trap("sessionStorage"));
 }

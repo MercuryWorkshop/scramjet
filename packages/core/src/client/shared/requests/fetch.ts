@@ -391,7 +391,7 @@ export default function (client: ScramjetClient, self: Self) {
 			return false;
 		}
 
-		return target.origin !== client.url.origin;
+		return target.origin !== client.siteOrigin;
 	};
 
 	client.Intercept(class extends GlobalScope {

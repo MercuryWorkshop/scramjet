@@ -15,10 +15,20 @@ export default function (client: ScramjetClient) {
 	// creator's, and its own URL has no origin to key on
 	const scoped = (name: string) => `${client.scopeOrigin}@${name}`;
 
+	// Chrome capitalizes the two differently
+	const refuseOpaque = (member: string, api: string) =>
+		client.refuseOpaqueOrigin(
+			{ execute: member, on: "IDBFactory" },
+			`${api} is denied in this context.`
+		);
+
 	client.Intercept(class extends IDBFactory {
 		@Returns("IDBOpenDBRequest")
 		@Arguments("DOMString", "optional [EnforceRange] unsigned long long")
 		open(name: string, version?: number): IDBOpenDBRequest {
+			void new client.native.IDBFactory(this).cmp(0, 0);
+			refuseOpaque("open", "access to the Indexed Database API");
+
 			return super.open(scoped(name), version);
 		}
 
@@ -28,6 +38,9 @@ export default function (client: ScramjetClient) {
 		@Returns("IDBOpenDBRequest")
 		@Arguments("DOMString")
 		deleteDatabase(name: string): IDBOpenDBRequest {
+			void new client.native.IDBFactory(this).cmp(0, 0);
+			refuseOpaque("deleteDatabase", "access to the Indexed Database API");
+
 			return super.deleteDatabase(scoped(name));
 		}
 
@@ -48,6 +61,9 @@ export default function (client: ScramjetClient) {
 		@Returns("Promise<sequence<IDBDatabaseInfo>>")
 		@Arguments()
 		async databases(): Promise<IDBDatabaseInfo[]> {
+			void new client.native.IDBFactory(this).cmp(0, 0);
+			refuseOpaque("databases", "Access to the IndexedDB API");
+
 			const all = await super.databases();
 			const prefix = `${client.scopeOrigin}@`;
 			const visible: IDBDatabaseInfo[] = [];

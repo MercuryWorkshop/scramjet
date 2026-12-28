@@ -183,10 +183,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			//
 			// `client.url`, because that is the URL `commit` keys the jar write on:
 			// a check against any other host would authorize a cookie that then
-			// lands somewhere else. in particular not `scopeUrl`, which is built
-			// from `scopeOrigin` — an opaque document's is a per-client random
-			// `about-opaque://` stand-in with no real host, and its docblock says
-			// outright never to compare against it. a document with no host at all,
+			// lands somewhere else. a document with no host at all,
 			// an `about:blank` frame, then rejects every `domain` here, which is
 			// the right answer: its jar bucket is keyed on the empty hostname too,
 			// so a domain cookie it wrote is one it could never read back
@@ -246,6 +243,12 @@ export default function (client: ScramjetClient, _self: Self) {
 		await client.init.sendSetCookie([{ url: client.url, cookie }]);
 	};
 
+	const refuseOpaque = (member: string) =>
+		client.refuseOpaqueOrigin(
+			{ execute: member, on: "CookieStore" },
+			"Access to the CookieStore API is denied in this context."
+		);
+
 	client.Intercept(class extends CookieStore {
 		@Returns("Promise<CookieListItem?>")
 		@Arguments("optional (USVString or CookieStoreGetOptions)")
@@ -253,6 +256,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			nameOrOptions?: string | CookieStoreGetOptions
 		): Promise<CookieListItem | null> {
 			void new client.native.CookieStore(this).onchange;
+			refuseOpaque("get");
 
 			const items = isDictionaryArgument(nameOrOptions)
 				? queryOptions(nameOrOptions, true)
@@ -267,6 +271,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			nameOrOptions?: string | CookieStoreGetOptions
 		): Promise<CookieList> {
 			void new client.native.CookieStore(this).onchange;
+			refuseOpaque("getAll");
 
 			return isDictionaryArgument(nameOrOptions)
 				? queryOptions(nameOrOptions, false)
@@ -284,6 +289,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			value?: string
 		): Promise<void> {
 			void new client.native.CookieStore(this).onchange;
+			refuseOpaque("set");
 
 			if (arguments.length > 1) {
 				const init: WriteInit = {
@@ -331,6 +337,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			nameOrOptions: string | CookieStoreDeleteOptions
 		): Promise<void> {
 			void new client.native.CookieStore(this).onchange;
+			refuseOpaque("delete");
 
 			const expired = {
 				value: "",
