@@ -1,11 +1,11 @@
 import { createStore, css, type Component } from "dreamland/core";
 import type { IncumbencyMode, ScramjetFlags } from "@mercuryworkshop/scramjet";
-import { defaultConfigDev } from "@mercuryworkshop/scramjet";
 import { cachePlugin, controller } from "..";
+import { defaultScramjetConfig } from "../store";
 
 const flagStore = createStore<ScramjetFlags>(
 	{
-		...defaultConfigDev.flags,
+		...defaultScramjetConfig.flags,
 	},
 	{
 		ident: "scramjet-flags",
@@ -23,7 +23,7 @@ const incumbencyModes: Record<IncumbencyMode, string> = {
 
 // an older build of this editor stored `incumbency` as a checkbox boolean
 if (!Object.hasOwn(incumbencyModes, flagStore.incumbency as string)) {
-	flagStore.incumbency = defaultConfigDev.flags.incumbency;
+	flagStore.incumbency = defaultScramjetConfig.flags.incumbency;
 }
 
 // Flag descriptions for better UX
@@ -71,7 +71,7 @@ const FlagEditor: Component<
 
 	const resetToDefaults = () => {
 		Object.assign(flagStore, {
-			...defaultConfigDev.flags,
+			...defaultScramjetConfig.flags,
 		});
 		Object.assign(controller.scramjetConfig.flags, flagStore);
 	};
