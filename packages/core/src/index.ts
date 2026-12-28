@@ -48,6 +48,7 @@ export const defaultConfig: ScramjetConfig = {
 		debugTrampolines: false,
 		encapsulateWorkers: true,
 		debugSourceURL: false,
+		antiAntiDebugger: false,
 		incumbency: pstAvailable ? "pst" : "lazystamp",
 	},
 	maskedfiles: [],
@@ -62,6 +63,7 @@ export const defaultConfigDev: ScramjetConfig = {
 		cleanErrors: false,
 		debugTrampolines: true,
 		debugSourceURL: true,
+		antiAntiDebugger: true,
 		allowInvalidJs: false,
 	},
 };
