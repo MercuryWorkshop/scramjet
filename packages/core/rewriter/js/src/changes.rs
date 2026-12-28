@@ -522,16 +522,6 @@ impl<'alloc: 'data, 'data> JsChanges<'alloc, 'data> {
 	}
 
 	#[inline]
-	pub fn take_alloc(&mut self) -> Result<(), RewriterError> {
-		Ok(self.inner.take_alloc()?)
-	}
-
-	#[inline]
-	pub fn empty(&self) -> bool {
-		self.inner.empty()
-	}
-
-	#[inline]
 	pub fn perform(
 		&mut self,
 		js: &'data str,
