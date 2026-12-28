@@ -55,16 +55,14 @@ import {
 	Promise_then,
 	drain,
 	String_startsWith,
-	String_endsWith,
 	String_split,
-	String_toLowerCase,
-	_RegExp,
 	Array_includes,
 } from "@/shared/snapshot";
 import { createIndirectEval } from "./shared/eval";
 import { NativeErrors, type NativeErrorSite } from "./nativeerror";
 import { serializeOriginKey } from "./shared/postmessage";
-import { sandboxesOrigin } from "./csp";
+import { policySandboxesOrigin } from "./csp";
+import { sandboxesOrigin } from "@/shared/sandbox";
 
 export { GlobalScope } from "./patching";
 export type { ProxyCtx, Proxy, TrapCtx, Trap, Trampoline } from "./patching";
@@ -244,18 +242,13 @@ function isAboutBlankOrSrcdoc(url: _URL): boolean {
 	);
 }
 
-/**
- * What the {@link ScramjetClient.originKey} of a document ends in when it is
- * opaque only because scramjet does not know its creator, and so not its
- * origin either.
- */
-const UNKNOWN_CREATOR = "/unknown-creator";
-
 export class ScramjetClient {
 	locationProxy: any;
 	indirectEval: any;
 	/** the creator's {@link originKey}, for a document that inherits it */
 	private readonly creatorOriginKey: string | null;
+	/** whether scramjet does not know the origin such a document inherits */
+	private readonly creatorOriginUnknown: boolean;
 	/**
 	 * The document that created this one - see {@link captureCreator} - for
 	 * its base URL, which an about:blank or srcdoc document resolves against
@@ -450,6 +443,7 @@ export class ScramjetClient {
 		// and before anything that could hand this window back to a page
 		const creator = this.captureCreator();
 		this.creatorOriginKey = creator ? creator.originKey : null;
+		this.creatorOriginUnknown = creator ? creator.originUnknown : true;
 		this.creator = creator;
 		this.sandboxedOrigin = this.captureSandboxedOrigin();
 
@@ -788,7 +782,7 @@ export class ScramjetClient {
 		// own attribute says, and an `allow-same-origin` on it cannot lift them
 		const parent = this.parentFrame();
 		if (typeof parent === "object" && parent.sandboxedOrigin) return true;
-		if (sandboxesOrigin(this.initHeaders?.get("content-security-policy")))
+		if (policySandboxesOrigin(this.initHeaders?.get("content-security-policy")))
 			return true;
 
 		try {
@@ -796,19 +790,8 @@ export class ScramjetClient {
 			if (!frame) return false;
 
 			const sandbox = this.attributes.get(frame, "sandbox");
-			if (sandbox === null) return false;
 
-			// an unordered set of ASCII-whitespace-separated, ASCII
-			// case-insensitive tokens
-			const tokens = String_split(
-				String_toLowerCase(sandbox),
-				new _RegExp("[\\t\\n\\f\\r ]+")
-			);
-			for (const token of drain(tokens)) {
-				if (token === "allow-same-origin") return false;
-			}
-
-			return true;
+			return sandbox !== null && sandboxesOrigin(sandbox);
 		} catch {
 			return false;
 		}
@@ -817,7 +800,8 @@ export class ScramjetClient {
 	/**
 	 * This document's origin: the serialized origin for a tuple origin, or for
 	 * an opaque one a key unique to it - shared only with the documents that
-	 * inherit it. Every other question about the origin is answered from this.
+	 * inherit it. {@link siteOrigin} and {@link scopeOrigin} are derived from
+	 * this; the URL rewriters go by the document's URL instead.
 	 *
 	 * Compare these for equality, and never show one to a page;
 	 * {@link serializeOriginKey} is what `self.origin` says.
@@ -837,12 +821,21 @@ export class ScramjetClient {
 		const url = this.url;
 		// `url.origin` is "null" for these; fragments preserve the inherited one
 		if (isAboutBlankOrSrcdoc(url)) {
-			return this.creatorOriginKey ?? this.opaqueScope + UNKNOWN_CREATOR;
+			return this.creatorOriginKey ?? this.opaqueScope;
 		}
 
 		const origin = url.origin;
 
 		return origin === "null" ? this.opaqueScope : origin;
+	}
+
+	/** Whether the origin is opaque only because the creator's is not known. */
+	private get originUnknown(): boolean {
+		return (
+			!this.sandboxedOrigin &&
+			this.creatorOriginUnknown &&
+			isAboutBlankOrSrcdoc(this.url)
+		);
 	}
 
 	/**
@@ -854,9 +847,7 @@ export class ScramjetClient {
 	 * working storage, so state of its own is closer than an exception.
 	 */
 	refuseOpaqueOrigin(site: NativeErrorSite, detail: string): void {
-		const key = this.originKey;
-		if (serializeOriginKey(key) !== "null") return;
-		if (String_endsWith(key, UNKNOWN_CREATOR)) return;
+		if (this.siteOrigin !== null || this.originUnknown) return;
 
 		throw this.errors.domException("SecurityError", { ...site, detail });
 	}

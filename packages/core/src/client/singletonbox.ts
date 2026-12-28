@@ -49,6 +49,8 @@ export class SingletonBox {
 	trustedTypeCallbacks: _WeakMap<object, Record<string, unknown>> =
 		new _WeakMap();
 	scopedOpfsRoots: _WeakSet<FileSystemHandle> = new _WeakSet();
+	/** the origin of each EventSource's stream, which its messages come from */
+	streamOrigins: _WeakMap<EventTarget, string> = new _WeakMap();
 	styleDeclarations: _WeakMap<CSSStyleDeclaration, CSSStyleDeclaration> =
 		new _WeakMap();
 	eventcallbacks: _WeakMap<

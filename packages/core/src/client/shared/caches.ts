@@ -1,3 +1,4 @@
+import { iswindow } from "@client/entry";
 import { ScramjetClient } from "@client/index";
 import { Arguments, Returns } from "@client/webidl";
 import {
@@ -19,7 +20,7 @@ export default function (client: ScramjetClient, self: Self) {
 		get(ctx) {
 			const caches = ctx.get();
 			client.refuseOpaqueOrigin(
-				{ read: "caches", on: "Window" },
+				{ read: "caches", on: iswindow ? "Window" : "WorkerGlobalScope" },
 				"Cache storage is disabled because the context is sandboxed and lacks the 'allow-same-origin' flag."
 			);
 

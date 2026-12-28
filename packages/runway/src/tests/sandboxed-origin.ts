@@ -31,6 +31,7 @@ const PROBE = `
 		await t("indexedDB.open", () => idb(indexedDB.open("probe")));
 		await t("indexedDB.deleteDatabase", () => { indexedDB.deleteDatabase("nope"); return "ok"; });
 		await t("caches", () => typeof caches);
+		await t("getDirectory", async () => typeof await navigator.storage.getDirectory());
 		await t("domain", () => JSON.stringify(document.domain));
 		await t("BroadcastChannel", () => {
 			const c = new BroadcastChannel("n"); c.close(); return c.name;
@@ -49,6 +50,29 @@ const html = (res: http.ServerResponse, body: string, headers = {}) => {
 	res.end(`<!DOCTYPE html><body>${body}</body>`);
 };
 
+// `ping` is a named event, which is a message like the others
+const STREAMS = `
+	const stream = (type, url) => new Promise((res) => {
+		const es = new EventSource(url);
+		es.addEventListener(type, (e) => { es.close(); res(e.origin); });
+		es.onerror = () => { es.close(); res("error"); };
+	});
+	async function probe() {
+		const other = "http://127.0.0.1:" + new URL(document.baseURI).port;
+		return {
+			same: await stream("message", "/stream"),
+			cross: await stream("message", other + "/stream"),
+			"same ping": await stream("ping", "/stream"),
+			"cross ping": await stream("ping", other + "/stream"),
+		};
+	}
+`;
+
+const CSP: Record<string, string> = {
+	"/csp": "sandbox allow-scripts",
+	"/csp-two": "sandbox allow-scripts allow-same-origin, sandbox allow-scripts",
+};
+
 /** Serves `/probe.js`, and `/frame?id` that reports as `id`. */
 const serve = async (server: http.Server) => {
 	server.on("request", (req, res) => {
@@ -58,13 +82,20 @@ const serve = async (server: http.Server) => {
 		if (url.pathname === "/probe.js") {
 			res.writeHead(200, { "Content-Type": "text/javascript" });
 			res.end(PROBE);
-		} else if (url.pathname === "/frame" || url.pathname === "/csp") {
+		} else if (url.pathname === "/stream") {
+			res.writeHead(200, {
+				"Content-Type": "text/event-stream",
+				"Access-Control-Allow-Origin": "*",
+			});
+			res.end("data: x\n\nevent: ping\ndata: x\n\n");
+		} else if (url.pathname === "/streams") {
+			html(res, `<script>${STREAMS}${report(id, "parent")}</script>`);
+		} else if (url.pathname === "/frame" || url.pathname in CSP) {
+			const policy = CSP[url.pathname];
 			html(
 				res,
-				`<script src="/probe.js"></script><script>${report(id, "parent")}</script>`,
-				url.pathname === "/csp"
-					? { "Content-Security-Policy": "sandbox allow-scripts" }
-					: {}
+				`<script src="/probe.js"></script><script>${report(id, "(opener ?? parent)")}</script>`,
+				policy ? { "Content-Security-Policy": policy } : {}
 			);
 		} else if (url.pathname === "/nest") {
 			html(
@@ -158,6 +189,39 @@ export default [
 		frame({ src: "/csp?csp" });
 		await compare(["csp"]);
 		assertEqual(got.csp.origin, "null", "the frame's origin");
+		`
+	),
+	originTest(
+		"csp-header-popup",
+		`
+		const popup = open("/csp?popup");
+		await compare(["popup"]);
+		assertEqual(got.popup.origin, "null", "the popup's origin");
+		popup.close();
+		`
+	),
+	originTest(
+		"csp-header-two-policies",
+		`
+		frame({ src: "/csp-two?two" });
+		await compare(["two"]);
+		assertEqual(got.two.origin, "null", "the frame's origin");
+		`
+	),
+	originTest(
+		"eventsource",
+		`
+		frame({ src: "/streams?ordinary" });
+		await compare(["ordinary"]);
+		assertEqual(got.ordinary.same, location.origin, "the stream's origin");
+		`
+	),
+	originTest(
+		"eventsource-sandboxed",
+		`
+		frame({ sandbox: "allow-scripts", src: "/streams?sandboxed" });
+		await compare(["sandboxed"]);
+		assertEqual(got.sandboxed.same, location.origin, "the stream's origin");
 		`
 	),
 	originTest(
