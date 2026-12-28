@@ -1,12 +1,13 @@
 import { isHtmlMimeType, ScramjetHeaders } from "@/shared";
-import { BareResponse } from "@mercuryworkshop/proxy-transports";
 import { ScramjetFetchParsed } from ".";
 import { _Set, _URL } from "@/shared/snapshot";
 import { MAX_REFERRER_LENGTH } from "@rewriters/url";
 
+export { isRedirect } from "./redirect";
+
 export function normalizeContentType(
 	parsed: ScramjetFetchParsed,
-	headers: ScramjetHeaders
+	headers: ScramjetHeaders,
 ) {
 	if (!isDocument(parsed)) return;
 
@@ -15,10 +16,6 @@ export function normalizeContentType(
 	if (!isHtmlMimeType(ct)) return;
 
 	headers.set("content-type", "text/html; charset=utf-8");
-}
-
-export function isRedirect(response: BareResponse) {
-	return response.status >= 300 && response.status < 400;
 }
 
 export function isDocument(parsed: ScramjetFetchParsed) {
@@ -50,7 +47,7 @@ export const DEFAULT_REFERRER_POLICY = "strict-origin-when-cross-origin";
 export function createReferrerString(
 	source: URL,
 	resource: URL,
-	policy: string | null | undefined
+	policy: string | null | undefined,
 ): string {
 	// only http(s) URLs are ever sent: about:, blob: and data: are dropped
 	if (source.protocol !== "http:" && source.protocol !== "https:") return "";
