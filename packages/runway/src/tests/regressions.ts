@@ -260,4 +260,21 @@ export default [
 			});
 		},
 	}),
+
+	// scramjet/core
+	// lead to freecodecamp.org's javascript lessons having an empty console pane
+	basicTest({
+		name: "regression-console-log-replaced",
+		js: `
+			const native = console.log;
+			const logged = [];
+			const replacement = (...args) => { logged.push(args); };
+			console.log = replacement;
+			const readBack = console.log === replacement;
+			console.log("hello", 1);
+			console.log = native;
+			assertConsistent("reads back the page's function", readBack);
+			assertConsistent("calls the page's function", JSON.stringify(logged));
+		`,
+	}),
 ];
