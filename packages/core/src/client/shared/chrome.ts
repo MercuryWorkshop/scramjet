@@ -77,6 +77,15 @@ export default function (client: ScramjetClient, self: any) {
 	del("HIDConnectionEvent");
 	del("HIDInputReportEvent");
 
+	// the parts of the Credential Management API that only chrome has
+	// Google's sign-in uses its own frame when FedCM is missing
+	del("IdentityCredential");
+	del("IdentityCredentialError");
+	del("IdentityProvider");
+	del("PasswordCredential");
+	del("FederatedCredential");
+	del("OTPCredential");
+
 	// Navigation API (not chrome only but it's really annoying to implement)
 	// all of it, interfaces included: pages feature-detect it by any of its
 	// interfaces and then go straight for `navigation`

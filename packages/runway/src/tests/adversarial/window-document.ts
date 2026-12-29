@@ -1,4 +1,4 @@
-import { basicTest } from "../../testcommon.ts";
+import { basicTest, serverTest } from "../../testcommon.ts";
 
 // The window/document surface a page reads on startup: readiness and lifecycle
 // events, the Navigation API that modern routers prefer over history, media
@@ -92,6 +92,66 @@ export default [
 				assertEqual(typeof navigation.addEventListener, "function", "navigation.addEventListener");
 			}
 		`,
+	}),
+	basicTest({
+		name: "windoc-credentials-chrome-only-gone",
+		scramjetOnly: true,
+		js: `
+			const left = ["IdentityCredential", "IdentityCredentialError", "IdentityProvider",
+				"PasswordCredential", "FederatedCredential", "OTPCredential"].filter((k) => k in window);
+			assertEqual(left.join(","), "", "interfaces only chrome has");
+			assertEqual(typeof PublicKeyCredential, "function", "what every browser has stays");
+		`,
+	}),
+	serverTest({
+		// a SecurityError means that the browser went to ask the rpId's site
+		name: "windoc-credentials-refused",
+		autoPass: true,
+		scramjetOnly: true,
+		js: `
+			const bytes = new Uint8Array(16);
+			const refused = async (where, w) => {
+				const calls = {
+					get: { challenge: bytes, rpId: "site.invalid" },
+					create: {
+						challenge: bytes,
+						rp: { id: "site.invalid", name: "x" },
+						user: { id: bytes, name: "x", displayName: "x" },
+						pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+					},
+				};
+				for (const k in calls) {
+					const name = await w.navigator.credentials[k]({ publicKey: calls[k] }).then(() => "none", (e) => e.name);
+					assertEqual(name, "NotAllowedError", k + " in " + where);
+				}
+			};
+			await refused("the page", window);
+
+			const f = document.createElement("iframe");
+			f.srcdoc = "<p>x";
+			const loaded = new Promise((r) => (f.onload = r));
+			document.body.append(f);
+			await loaded;
+			await refused("a srcdoc frame", f.contentWindow);
+
+			// a popup inherits no policy
+			const ready = new Promise((r) => (window.popupReady = r));
+			const popup = open(URL.createObjectURL(new Blob(
+				["<script>opener.popupReady()</" + "script>"], { type: "text/html" })));
+			await ready;
+			await refused("a blob: popup", popup);
+			popup.close();
+
+			const { headers } = await fetch("/policy");
+			assertEqual(headers.get("permissions-policy"), "camera=()", "the page reads the site's own");
+		`,
+		start: async (server) => {
+			server.on("request", (req, res) => {
+				if (res.headersSent || req.url !== "/policy") return;
+				res.writeHead(200, { "Permissions-Policy": "camera=()" });
+				res.end();
+			});
+		},
 	}),
 	basicTest({
 		name: "windoc-navigation-api-follows-pushstate",
