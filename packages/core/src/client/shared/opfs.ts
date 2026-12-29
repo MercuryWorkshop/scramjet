@@ -14,7 +14,7 @@ export default function (client: ScramjetClient) {
 		async getDirectory(): Promise<FileSystemDirectoryHandle> {
 			const root = await super.getDirectory();
 			client.refuseOpaqueOrigin(
-				{},
+				{ execute: "getDirectory", on: "StorageManager" },
 				"Storage directory access is denied because the context is sandboxed and lacks the 'allow-same-origin' flag."
 			);
 

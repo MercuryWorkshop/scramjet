@@ -31,7 +31,7 @@
 		"rspack-merge": "^1.0.1",
 		"ts-checker-rspack-plugin": "^1.1.6",
 		"tsc-alias": "^1.8.16",
-		"vite": "^7.3.0"
+		"vite": "^7.3.8"
 	},
 	"dependencies": {
 		"prettier": "^3.6.2"

@@ -9,7 +9,7 @@
 		"@mercuryworkshop/scramjet": "workspace:*",
 		"@mercuryworkshop/scramjet-controller": "workspace:*",
 		"@mercuryworkshop/wisp-js": "catalog:",
-		"playwright": "^1.61.0",
+		"playwright": "^1.66.1",
 		"express": "^4.18.2",
 		"ws": "^8.18.3",
 		"istanbul-lib-coverage": "^3.2.2",
