@@ -40,6 +40,10 @@ const SEC_HEADERS = new _Set([
 	"cross-origin-embedder-policy",
 	"cross-origin-opener-policy",
 	"cross-origin-resource-policy",
+	// gives the frame an agent cluster of its own, where neither the page that
+	// embeds it nor scramjet's client can reach across
+	// https://wicg.github.io/document-isolation-policy/
+	"document-isolation-policy",
 	"content-security-policy",
 	"content-security-policy-report-only",
 	"expect-ct",
@@ -50,6 +54,10 @@ const SEC_HEADERS = new _Set([
 	"integrity-policy",
 	"integrity-policy-report-only",
 	"origin-isolation",
+	// the browser sends reports itself, past the service worker: from the
+	// visitor's own connection, with the proxy's origin and URL in them
+	// https://w3c.github.io/reporting/#header
+	"reporting-endpoints",
 	"strict-transport-security",
 	"upgrade-insecure-requests",
 	"x-content-type-options",
