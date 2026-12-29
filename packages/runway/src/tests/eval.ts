@@ -273,13 +273,10 @@ export default [
 	// call-site syntax
 	//
 	// visit_call_expression() only rewrites `eval(...)` when the callee is a
-	// bare, non-optional identifier, and it derives the argument span from the
-	// callee's end offset. Both of those are easy to get wrong.
+	// bare, non-optional identifier, and whatever stands between that and the
+	// argument list has to stay outside the rewrite.
 	// ------------------------------------------------------------------
 	basicTest({
-		// KNOWN FAILURE: the injected rewritefn call is placed at
-		// `callee.span.end + 1`, so any whitespace between `eval` and `(`
-		// leaves it outside the argument list: `eval $scramjet$rewrite(("x"))`.
 		name: "eval-callee-whitespace",
 		js: `
 			assertEqual(eval ("1+1"), 2, "space between callee and argument list");
@@ -289,8 +286,6 @@ export default [
 		`,
 	}),
 	basicTest({
-		// KNOWN FAILURE: same offset arithmetic, except here the rewritefn
-		// lands *inside* the comment: `eval/$scramjet$rewrite(*c*/("x"))`.
 		name: "eval-callee-comment",
 		js: `
 			assertEqual(eval/* hi */("1+1"), 2, "comment between callee and argument list");
