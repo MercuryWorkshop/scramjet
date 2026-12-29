@@ -345,6 +345,8 @@ export class Parser implements Callbacks {
 
     /** Scramjet: whether the start tag being read ended in `/>`. */
     selfClosing = false;
+    /** Scramjet: whether the text being reported is a CDATA section's, in HTML. */
+    inCdata = false;
     /** Scramjet: whether the start tag being read is in foreign content. */
     private openTagForeign = false;
     /** Scramjet: an `annotation-xml` start tag's `encoding`, read so far. */
@@ -417,12 +419,17 @@ export class Parser implements Callbacks {
         return this.foreignContext[0] !== ForeignContext.None;
     }
 
-    /** @internal */
+    /**
+     * Scramjet: in HTML, where the current element is itself SVG or MathML,
+     * which an integration point is though its content is parsed as HTML.
+     * @internal
+     */
     isCdataAllowed(): boolean {
         return (
             !this.htmlMode ||
             !!this.options.recognizeCDATA ||
-            this.isInForeignContext()
+            (this.stackNs.length > 0 ? this.stackNs : this.foreignContext)[0] !==
+                ForeignContext.None
         );
     }
 
@@ -891,11 +898,10 @@ export class Parser implements Callbacks {
             this.cbs.oncdatastart?.();
             this.cbs.ontext?.(value);
             this.cbs.oncdataend?.();
-        } else if (this.isInForeignContext()) {
-            this.cbs.ontext?.(value);
         } else {
-            this.cbs.oncomment?.(`[CDATA[${value}]]`);
-            this.cbs.oncommentend?.();
+            this.inCdata = true;
+            this.cbs.ontext?.(value);
+            this.inCdata = false;
         }
 
         // Set `startIndex` for next node

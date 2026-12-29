@@ -1,4 +1,6 @@
-import { serverTest } from "../../testcommon.ts";
+import http from "node:http";
+import { isDeepStrictEqual } from "node:util";
+import { listen, playwrightTest, serverTest } from "../../testcommon.ts";
 
 // Response headers the proxy has to actively handle rather than pass through:
 // multiple Set-Cookie headers (folding them into one is a classic proxy bug),
@@ -166,6 +168,105 @@ export default [
 					res.end("window.__cspScriptRan = true;");
 				}
 			});
+		},
+	}),
+	serverTest({
+		// natively the frame is out of the embedder's reach. Through the proxy
+		// that includes scramjet's own client, which could not start
+		name: "respheaders-document-isolation-policy",
+		autoPass: true,
+		scramjetOnly: true,
+		js: `
+			const f = document.createElement("iframe");
+			f.src = "/isolated.html";
+			const loaded = new Promise((r) => (f.onload = r));
+			document.body.appendChild(f);
+			await loaded;
+			assert(f.contentDocument, "the frame document is reachable");
+			assertEqual(f.contentWindow.ran, location.origin + "/isolated.html", "the frame's script ran");
+			const h = (await fetch("/isolated.html")).headers;
+			assertEqual(h.get("document-isolation-policy"), "isolate-and-require-corp", "the page still reads the header");
+		`,
+		start: async (server) => {
+			server.on("request", (req, res) => {
+				if (res.headersSent) return;
+				if (req.url !== "/isolated.html") return;
+				res.writeHead(200, {
+					"Content-Type": "text/html",
+					"Document-Isolation-Policy": "isolate-and-require-corp",
+				});
+				res.end("<!DOCTYPE html><script>window.ran = location.href</script>");
+			});
+		},
+	}),
+	playwrightTest({
+		// a report takes https and up to a minute to be sent, so this looks at
+		// the headers of the responses the browser was given
+		name: "respheaders-reporting-endpoints",
+		fn: async ({ page, navigate }) => {
+			const endpoints = 'default="/reports"';
+			const server = http.createServer((req, res) => {
+				const isWorker = req.url === "/worker.js";
+				res.writeHead(200, {
+					"Content-Type": isWorker ? "text/javascript" : "text/html",
+					"Reporting-Endpoints": endpoints,
+					...(isWorker && {
+						"Document-Isolation-Policy": "isolate-and-require-corp",
+					}),
+				});
+				res.end(
+					isWorker
+						? "postMessage(location.pathname)"
+						: "<!DOCTYPE html><title>up</title>"
+				);
+			});
+			const port = await listen(server);
+			const given = async (path: string) => {
+				const response = await page.waitForResponse((r) =>
+					decodeURIComponent(r.url()).includes(`localhost:${port}${path}`)
+				);
+				return response.allHeaders();
+			};
+			try {
+				const documentHeaders = given("/");
+				await navigate(`http://localhost:${port}/`);
+				const headers = [await documentHeaders];
+
+				const frame = (await (await page.$("#testframe"))!.contentFrame())!;
+				await frame.waitForFunction(() => document.title === "up");
+				const workerHeaders = given("/worker.js");
+				const ran = await frame.evaluate(
+					() =>
+						new Promise((resolve, reject) => {
+							const worker = new Worker("/worker.js");
+							worker.onmessage = (e) => resolve(e.data);
+							worker.onerror = () => reject(new Error("the worker failed"));
+						})
+				);
+				headers.push(await workerHeaders);
+				const read = await frame.evaluate(async () =>
+					(await fetch("/")).headers.get("reporting-endpoints")
+				);
+
+				const kept = ["reporting-endpoints", "document-isolation-policy"];
+				const got = {
+					types: headers.map((h) => h["content-type"].split(";")[0]),
+					leaked: headers.map((h) => kept.filter((name) => name in h)),
+					ran,
+					read,
+				};
+				const expected = {
+					types: ["text/html", "text/javascript"],
+					leaked: [[], []],
+					ran: "/worker.js",
+					read: endpoints,
+				};
+				if (!isDeepStrictEqual(got, expected))
+					throw new Error(`got ${JSON.stringify(got)}`);
+			} finally {
+				server.closeAllConnections();
+				server.close();
+			}
 		},
 	}),
 ];

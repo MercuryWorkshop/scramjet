@@ -32,6 +32,7 @@ import {
 	resolveFetchInitiatorUrl,
 	rewriteRequestHeaders,
 	attachCarriedHeaders,
+	PERMISSIONS_POLICY,
 	rewriteResponseHeaders,
 	worstFetchSite,
 	registrableDomain,
@@ -323,6 +324,7 @@ async function handleBlobOrDataUrlFetch(
 
 	// blob urls actually *can* set charsets, so we need to normalize them if it goes down the html path
 	normalizeContentType(parsed, headers);
+	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
 
 	if (handler.crossOriginIsolated) {
 		headers.set("Cross-Origin-Opener-Policy", "same-origin");

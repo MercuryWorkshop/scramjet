@@ -355,4 +355,14 @@ export default [
 			assertEqual(dt2.files[0].name, "f.txt", "file name");
 		`,
 	}),
+	basicTest({
+		// reading `window.fence` is enough to make one
+		name: "platform-no-reports-at-start",
+		js: `
+			const observer = new ReportingObserver(() => {}, { buffered: true });
+			observer.observe();
+			const reports = observer.takeRecords().map((r) => r.toJSON());
+			assertEqual(JSON.stringify(reports), "[]", "reports made before the page's script");
+		`,
+	}),
 ];

@@ -40,6 +40,10 @@ const SEC_HEADERS = new _Set([
 	"cross-origin-embedder-policy",
 	"cross-origin-opener-policy",
 	"cross-origin-resource-policy",
+	// gives the frame an agent cluster of its own, where neither the page that
+	// embeds it nor scramjet's client can reach across
+	// https://wicg.github.io/document-isolation-policy/
+	"document-isolation-policy",
 	"content-security-policy",
 	"content-security-policy-report-only",
 	"expect-ct",
@@ -50,6 +54,10 @@ const SEC_HEADERS = new _Set([
 	"integrity-policy",
 	"integrity-policy-report-only",
 	"origin-isolation",
+	// the browser sends reports itself, past the service worker: from the
+	// visitor's own connection, with the proxy's origin and URL in them
+	// https://w3c.github.io/reporting/#header
+	"reporting-endpoints",
 	"strict-transport-security",
 	"upgrade-insecure-requests",
 	"x-content-type-options",
@@ -62,6 +70,14 @@ const SEC_HEADERS = new _Set([
 	// https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Clear-Site-Data
 	"clear-site-data",
 ]);
+
+/**
+ * WebAuthn and FedCM can't work on the proxy's origin, and the browser asks the
+ * site and its identity providers itself, past the service worker. Under this
+ * it refuses first, as if the user had cancelled.
+ */
+export const PERMISSIONS_POLICY =
+	"publickey-credentials-get=(), publickey-credentials-create=(), identity-credentials-get=()";
 
 /**
  * Headers that are actually URLs that need to be rewritten
@@ -224,6 +240,7 @@ export async function rewriteResponseHeaders(
 
 	// scramjet runtime can use features that permissions-policy blocks
 	headers.delete("permissions-policy");
+	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
 
 	// we handle this ourselves
 	headers.delete("set-cookie");

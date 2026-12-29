@@ -355,17 +355,20 @@ export class ScramjetClient {
 			}
 		};
 
-		for (const key of drain(Object_getOwnPropertyNames(this.global))) {
-			const value = this.global[key];
+		// handle both globals bound to the scope's prototype, and globals bound to the scope itself (e.g. window)
+		this.nativeProtos.set("window", this.global);
+		capture(this.global);
+
+		// from the descriptors, since a getter can have effects: `window.fence`
+		// makes a deprecation report. An interface object is a data property
+		const globals = this.nativeSnapshot.get(this.global)![0];
+		for (const key of drain(Object_getOwnPropertyNames(globals))) {
+			const value = globals[key].value;
 			if (typeof value === "function" && "prototype" in value) {
 				this.nativeProtos.set(key, value.prototype);
 				capture(value.prototype);
 			}
 		}
-
-		// handle both globals bound to the scope's prototype, and globals bound to the scope itself (e.g. window)
-		this.nativeProtos.set("window", this.global);
-		capture(this.global);
 	}
 
 	/**
