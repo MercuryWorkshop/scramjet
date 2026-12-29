@@ -64,6 +64,14 @@ const SEC_HEADERS = new _Set([
 ]);
 
 /**
+ * WebAuthn and FedCM can't work on the proxy's origin, and the browser asks the
+ * site and its identity providers itself, past the service worker. Under this
+ * it refuses first, as if the user had cancelled.
+ */
+export const PERMISSIONS_POLICY =
+	"publickey-credentials-get=(), publickey-credentials-create=(), identity-credentials-get=()";
+
+/**
  * Headers that are actually URLs that need to be rewritten
  */
 const URL_HEADERS = new _Set(["location", "content-location", "referer"]);
@@ -224,6 +232,7 @@ export async function rewriteResponseHeaders(
 
 	// scramjet runtime can use features that permissions-policy blocks
 	headers.delete("permissions-policy");
+	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
 
 	// we handle this ourselves
 	headers.delete("set-cookie");
