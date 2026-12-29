@@ -68,9 +68,7 @@ function rewriteJsWasm(
 		const before = Performance_now();
 		const globals = {
 			...context.config.globals,
-			// whole, not a path: `encapsulateWorkers` runs a worker's script from
-			// a data: URL, which a path cannot be resolved against
-			prefix: context.prefix.href,
+			prefix: context.prefix.pathname,
 		};
 		if (typeof input === "string") {
 			out = rewriter.rewrite_js(

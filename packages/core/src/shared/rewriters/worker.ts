@@ -26,7 +26,8 @@ export function rewriteWorkers(
 		rewritten = TextDecoder_decode(rewritten);
 	}
 
-	if (flagEnabled("encapsulateWorkers", context)) {
+	// a module would lose its exports, which what it imports can ask it for
+	if (!isModule && flagEnabled("encapsulateWorkers", context)) {
 		// TODO: check if there's already a sourceURL/sourcemap before appending another?
 		rewritten += `//# sourceURL=${url}`;
 		str += script(b64(rewritten as string));

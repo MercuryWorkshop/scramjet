@@ -35,7 +35,6 @@ export type RewriteUrlOptions = {
 	isIframe?: string;
 	mode?: string;
 	credentials?: string;
-	destination?: RequestDestination;
 };
 
 export type URLMeta = {
@@ -236,7 +235,6 @@ function proxyQuery(
 	if (options?.isIframe) params.set(QP.isIframe, options.isIframe);
 	if (options?.mode) params.set(QP.mode, options.mode);
 	if (options?.credentials) params.set(QP.credentials, options.credentials);
-	if (options?.destination) params.set(QP.destination, options.destination);
 
 	// specific tracking for sec-fetch-site
 	// don't send for the top level controller calling it in go()
@@ -377,7 +375,6 @@ export function rewriteUrl(
 		const query =
 			options?.isModule ||
 			options?.isIframe ||
-			options?.destination ||
 			fakeDataURL ||
 			String_indexOf(target, "?%24") !== -1
 				? proxyQuery(context, meta, options, fakeDataURL)

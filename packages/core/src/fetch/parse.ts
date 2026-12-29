@@ -21,7 +21,6 @@ export const QP = {
 	isIframe: "$iframe",
 	mode: "$mode",
 	credentials: "$cred",
-	destination: "$dest",
 	initiatorOrigin: "$io",
 	referrerOrigin: "$ro",
 	fetchSite: "$fs",
@@ -181,18 +180,15 @@ export function parseRequest(
 	)
 		? (params.mode as RequestMode)
 		: undefined;
-	const destination =
-		(params.destination as RequestDestination | undefined) ||
-		request.rawDestination;
+	const destination = request.rawDestination;
 
 	const isModule =
 		params.isModule === "module" || isUnmarkedModule(request, params);
-	// the browser gives what a module worker imports the worker's own
-	// destination. Only the worker's script has it stamped on as well, by the
-	// constructor
+	// what a module worker imports has the worker's own destination, and only
+	// the worker's script is fetched with this mode
 	const isWorkerImport =
 		isModule &&
-		!params.destination &&
+		request.mode !== "same-origin" &&
 		(destination === "worker" || destination === "sharedworker");
 
 	const meta: URLMeta = {

@@ -77,7 +77,7 @@ export interface ScramjetFetchParsed {
 	// was this request made by an iframe? (scramjet's definition of an iframe, not the browser's)
 	isIframe?: boolean;
 
-	// request.destination, but is overridden by $dest
+	// request.destination
 	destination: RequestDestination;
 
 	meta: URLMeta;

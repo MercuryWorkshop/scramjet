@@ -350,7 +350,6 @@
 		"referrer-long-pushed-url",
 		"referrer-module-import-map-cross-origin",
 		"referrer-module-no-referrer-dynamic-import",
-		"referrer-module-worker",
 		"referrer-origin-header-by-request-kind",
 		"referrer-parent-sets-child-location",
 		"referrer-post-navigation-no-referrer-origin-null",
