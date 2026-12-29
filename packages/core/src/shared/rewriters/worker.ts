@@ -11,11 +11,12 @@ export function rewriteWorkers(
 	meta: URLMeta,
 	isModule: boolean
 ) {
+	// no line breaks: the script's own lines keep their numbers
 	const script = (script: string) => {
 		if (isModule) {
-			return `import "${script}"\n`;
+			return `import "${script}";`;
 		}
-		return `importScripts("${script}");\n`;
+		return `importScripts("${script}");`;
 	};
 	const b64 = (script: string) =>
 		`data:text/javascript;charset=utf-8;base64,${base64Encode(script)}`;

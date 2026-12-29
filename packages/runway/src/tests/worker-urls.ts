@@ -12,8 +12,14 @@ const headers = {
 	"Access-Control-Allow-Origin": "*",
 };
 
+const LINES = [
+	"const line = (e) => +e.stack.match(/:(\\d+):\\d+/)[1];",
+	"postMessage(line(new Error()));",
+	"throw new Error('line 3');",
+].join("\n");
 const RUN = "export const own = {}; self.runs = (self.runs ?? 0) + 1; ";
 const FILES: Record<string, string> = {
+	"/lines.js": LINES,
 	// a dependency that imports the worker's own script
 	"/cycle.js":
 		RUN +
@@ -175,6 +181,21 @@ const asked = (url) => answer(() => {
 });
 check("lazy chunk", await asked("/entry-chunk.js"), "1 true");
 check("blob", await asked(blob("export const own = {}; self.runs = (self.runs ?? 0) + 1; onmessage = async () => postMessage(runs + ' ' + ((await import(import.meta.url)).own === own))")), "1 true");`
+	),
+	page(
+		// a stack's line, and an uncaught error's
+		"error-lines",
+		`for (const type of ["module", "classic"]) {
+	for (const url of ["/lines.js", blob(${JSON.stringify(LINES)})]) {
+		const worker = new Worker(url, { type });
+		const stack = new Promise((resolve) => (worker.onmessage = (e) => resolve(e.data)));
+		const thrown = new Promise((resolve) => (worker.onerror = (e) => {
+			e.preventDefault();
+			resolve(e.lineno);
+		}));
+		check(type + " " + url.slice(0, 5), (await Promise.all([stack, thrown])).join(), "2,3");
+	}
+}`
 	),
 	page(
 		// the worker's location is the site's only in a script that was rewritten
