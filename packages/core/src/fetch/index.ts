@@ -77,13 +77,11 @@ export interface ScramjetFetchParsed {
 	// was this request made by an iframe? (scramjet's definition of an iframe, not the browser's)
 	isIframe?: boolean;
 
-	// request.destination
+	// request.destination, but is overridden by $dest
 	destination: RequestDestination;
 
 	meta: URLMeta;
 	isModule: boolean;
-	/** a module that a module worker imports, rather than the worker's script */
-	isWorkerImport: boolean;
 	isFakeDataURL: boolean;
 }
 

@@ -21,6 +21,7 @@ export const QP = {
 	isIframe: "$iframe",
 	mode: "$mode",
 	credentials: "$cred",
+	destination: "$dest",
 	initiatorOrigin: "$io",
 	referrerOrigin: "$ro",
 	fetchSite: "$fs",
@@ -180,16 +181,9 @@ export function parseRequest(
 	)
 		? (params.mode as RequestMode)
 		: undefined;
-	const destination = request.rawDestination;
-
-	const isModule =
-		params.isModule === "module" || isUnmarkedModule(request, params);
-	// what a module worker imports has the worker's own destination, and only
-	// the worker's script is fetched with this mode
-	const isWorkerImport =
-		isModule &&
-		request.mode !== "same-origin" &&
-		(destination === "worker" || destination === "sharedworker");
+	const destination =
+		(params.destination as RequestDestination | undefined) ||
+		request.rawDestination;
 
 	const meta: URLMeta = {
 		origin: url,
@@ -205,7 +199,7 @@ export function parseRequest(
 		initiatorOrigin: subresourceInitiator(
 			request,
 			params,
-			isWorkerImport ? "script" : destination,
+			destination,
 			handler
 		),
 	};
@@ -213,8 +207,7 @@ export function parseRequest(
 	const parsed: ScramjetFetchParsed = {
 		meta,
 		url,
-		isModule,
-		isWorkerImport,
+		isModule: params.isModule === "module" || isUnmarkedModule(request, params),
 		referrerSourceUrl,
 		initialReferrerPolicy: params.referrerPolicy,
 		hadExtraParams,

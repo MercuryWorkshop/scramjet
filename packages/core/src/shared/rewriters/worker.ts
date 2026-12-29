@@ -11,12 +11,11 @@ export function rewriteWorkers(
 	meta: URLMeta,
 	isModule: boolean
 ) {
-	// no line breaks: the script's own lines keep their numbers
 	const script = (script: string) => {
 		if (isModule) {
-			return `import "${script}";`;
+			return `import "${script}"\n`;
 		}
-		return `importScripts("${script}");`;
+		return `importScripts("${script}");\n`;
 	};
 	const b64 = (script: string) =>
 		`data:text/javascript;charset=utf-8;base64,${base64Encode(script)}`;
@@ -27,11 +26,9 @@ export function rewriteWorkers(
 		rewritten = TextDecoder_decode(rewritten);
 	}
 
-	// TODO: check if there's already a sourceURL/sourcemap before appending another?
-	rewritten += `\n//# sourceURL=${url}`;
-
-	// a module would lose its exports, which what it imports can ask it for
-	if (!isModule && flagEnabled("encapsulateWorkers", context)) {
+	if (flagEnabled("encapsulateWorkers", context)) {
+		// TODO: check if there's already a sourceURL/sourcemap before appending another?
+		rewritten += `//# sourceURL=${url}`;
 		str += script(b64(rewritten as string));
 	} else {
 		str += rewritten;

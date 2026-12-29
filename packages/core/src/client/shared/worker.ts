@@ -39,6 +39,7 @@ export default function (client: ScramjetClient, self: Self) {
 
 			return new this(
 				client.rewriteUrl(scriptURL, {
+					destination: "worker",
 					isModule: init.type === "module",
 					credentials: credentialsOption(init.credentials),
 				}),
@@ -53,13 +54,17 @@ export default function (client: ScramjetClient, self: Self) {
 			@Constructor("USVString", "optional (DOMString or WorkerOptions)")
 			static konstructor(scriptURL: string, options?: string | WorkerOptions) {
 				if (typeof options === "string") {
-					return new this(client.rewriteUrl(scriptURL), scoped(options));
+					return new this(
+						client.rewriteUrl(scriptURL, { destination: "sharedworker" }),
+						scoped(options)
+					);
 				}
 
 				const init = readWorkerOptions(options);
 
 				return new this(
 					client.rewriteUrl(scriptURL, {
+						destination: "sharedworker",
 						isModule: init.type === "module",
 						credentials: credentialsOption(init.credentials),
 					}),

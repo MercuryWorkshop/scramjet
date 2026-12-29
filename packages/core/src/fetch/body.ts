@@ -39,7 +39,7 @@ export async function rewriteBody(
 	parsed: ScramjetFetchParsed,
 	response: BareResponse
 ): Promise<BodyType> {
-	switch (parsed.isWorkerImport ? "script" : parsed.destination) {
+	switch (parsed.destination) {
 		case "iframe":
 		case "document":
 			if (
@@ -126,7 +126,7 @@ export async function rewriteBody(
 		case "worker":
 			return rewriteWorkers(
 				new _Uint8Array(await response.arrayBuffer()),
-				parsed.url.href,
+				response.url,
 				handler.context,
 				parsed.meta,
 				parsed.isModule
