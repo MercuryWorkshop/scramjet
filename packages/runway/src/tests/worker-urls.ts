@@ -68,7 +68,8 @@ check("the same one", await answer(() => new SharedWorker(url, { type: "module" 
 		`const url = blob("postMessage([location.href, location.search, import.meta.url].join())");
 check("blob", (await answer(() => new Worker(url, { type: "module" }))) === [url, "", url].join(), true);
 const asked = "data:text/javascript,postMessage(1?location.href:0)";
-check("data", await answer(() => new Worker(asked, { type: "module" })), asked);`
+check("data", await answer(() => new Worker(asked, { type: "module" })), asked);
+check("trailing space", await answer(() => new Worker(asked + " ", { type: "module" })), asked);`
 	),
 	page(
 		"revoked-at-once",
