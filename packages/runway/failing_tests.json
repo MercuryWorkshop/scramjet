@@ -246,8 +246,6 @@
 		"escapes-xhr-responsexml-xhtml-img-onerror",
 		"escapes-xslt-transformtodocument-img-onerror",
 		"escapes-xslt-transformtofragment-img-onerror",
-		"eval-callee-comment",
-		"eval-callee-whitespace",
 		"eval-delete-property",
 		"eval-gopd-leak",
 		"eval-overwritten-global",

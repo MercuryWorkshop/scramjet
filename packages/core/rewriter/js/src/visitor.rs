@@ -668,12 +668,9 @@ where
 		if let Expression::Identifier(s) = &it.callee {
 			// if it's optional that actually makes it an indirect eval which is handled separately
 			if s.name == "eval" && !it.optional {
-				self.jschanges.add(rewrite!(
-					it.span,
-					Eval {
-						inner: Span::new(s.span.end + 1, it.span.end - 1),
-					}
-				));
+				if let Some(inner) = it.arguments_span() {
+					self.jschanges.add(rewrite!(it.span, Eval { inner }));
+				}
 
 				// then we walk the arguments, but not the callee, since we want it to resolve to
 				// the real eval
