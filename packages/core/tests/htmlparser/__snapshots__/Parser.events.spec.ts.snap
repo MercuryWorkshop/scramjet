@@ -306,15 +306,21 @@ exports[`Events > CDATA edge-cases 1`] = `
     "startIndex": 9,
   },
   {
-    "$event": "comment",
+    "$event": "cdatastart",
+    "data": [],
+    "endIndex": 40,
+    "startIndex": 28,
+  },
+  {
+    "$event": "text",
     "data": [
-      "[CDATA[foo",
+      "foo",
     ],
     "endIndex": 40,
     "startIndex": 28,
   },
   {
-    "$event": "commentend",
+    "$event": "cdataend",
     "data": [],
     "endIndex": 40,
     "startIndex": 28,
