@@ -126,7 +126,7 @@ export async function rewriteBody(
 		case "worker":
 			return rewriteWorkers(
 				new _Uint8Array(await response.arrayBuffer()),
-				response.url,
+				parsed.url.href,
 				handler.context,
 				parsed.meta,
 				parsed.isModule
