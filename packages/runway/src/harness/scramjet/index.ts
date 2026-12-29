@@ -33,7 +33,7 @@ export async function startHarness() {
 
 	app.use("/controller", express.static(controllerDist));
 
-	// for `/?cache`: the utils bundle, whose HttpCachePlugin the demo runs
+	// for `/?cache` and `/?escaped`: the utils bundle, whose plugins the demo runs
 	app.use(
 		"/utils",
 		express.static(
