@@ -19,12 +19,18 @@ export class CatchEscapedLinksPlugin extends ManagedPlugin {
 				if (context.parsed.destination !== "document") return;
 
 				const location = this.toLocation(context.parsed.url);
+				// Not a redirect: a window's first about:blank and the document that
+				// replaces it share one Window, which `window.open` has already hooked,
+				// and a redirect is still that first navigation. The refresh is a
+				// second one, so the shell gets a Window of its own. At 0 seconds it
+				// replaces the history entry.
 				props.response = {
 					body: "",
-					status: 302,
-					statusText: "Found",
+					status: 200,
+					statusText: "OK",
 					headers: ScramjetHeaders.fromRawHeaders([
-						["Location", String(location)],
+						["Content-Type", "text/html"],
+						["Refresh", `0;url=${location}`],
 					]),
 				};
 			},

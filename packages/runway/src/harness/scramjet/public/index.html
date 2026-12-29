@@ -84,8 +84,10 @@
 				await controller.ready;
 
 				// `/?cache`: the frame runs HttpCachePlugin, as the demo's does
+				// `/?escaped`: it runs CatchEscapedLinksPlugin, with this page as the shell
+				const query = new URLSearchParams(location.search);
 				let plugins = [];
-				if (new URLSearchParams(location.search).has("cache")) {
+				if (query.has("cache") || query.has("escaped")) {
 					await new Promise((resolve, reject) => {
 						const s = document.createElement("script");
 						s.src = "/utils/scramjet-utils.js";
@@ -93,7 +95,20 @@
 						s.onerror = reject;
 						document.head.appendChild(s);
 					});
-					plugins = [new $scramjetUtils.HttpCachePlugin()];
+					if (query.has("cache")) {
+						plugins.push(new $scramjetUtils.HttpCachePlugin());
+					}
+					if (query.has("escaped")) {
+						plugins.push(
+							new $scramjetUtils.CatchEscapedLinksPlugin(
+								(url) =>
+									new URL(
+										`/?goto=${encodeURIComponent(url.href)}`,
+										location.origin
+									)
+							)
+						);
+					}
 				}
 				scramjetFrame = controller.createFrame(testframe, { plugins });
 				window.__runwayScramjetFrame = scramjetFrame;
