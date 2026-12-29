@@ -1037,6 +1037,48 @@ export default [
 		`,
 	}),
 
+	// a document whose URL is not http: its own URL with a fragment stays in it
+	...(["blob", "data"] as const).map((scheme) =>
+		fragmentTest({
+			name: `fragment-nav-${scheme}-frame`,
+			js: `
+			const html = "<script>(" + (() => {
+				addEventListener("message", ({ data: how }) => {
+					const url = location.href.split("#")[0] + "#" + how;
+					if (how === "href") location.href = url;
+					if (how === "replace") location.replace(url);
+					if (how === "open") window.open(url, "_self");
+					if (how === "link") {
+						const a = document.createElement("a");
+						a.href = url;
+						document.body.append(a);
+						a.click();
+					}
+				});
+				addEventListener("hashchange", () => parent.postMessage("stayed " + location.hash, "*"));
+				addEventListener("load", () => parent.postMessage("loaded " + location.hash, "*"));
+			}).toString() + ")()</" + "script><body>";
+			const f = document.createElement("iframe");
+			const said = () => new Promise((resolve) => addEventListener("message", (e) => resolve(e.data), { once: true }));
+			const first = said();
+			f.src = ${
+				scheme === "blob"
+					? `URL.createObjectURL(new Blob([html], { type: "text/html" }))`
+					: `"data:text/html," + encodeURIComponent(html)`
+			};
+			document.body.append(f);
+			assertEqual(await first, "loaded ", "the frame");
+			for (const how of ["href", "replace", "open", "link"]) {
+				const answer = said();
+				f.contentWindow.postMessage(how, "*");
+				const got = await answer;
+				assertConsistent(how, got);
+				assertEqual(got, "stayed #" + how, how);
+			}
+		`,
+		})
+	),
+
 	fragmentTest({
 		name: "fragment-referrer-header-excludes-fragment",
 		routes: {

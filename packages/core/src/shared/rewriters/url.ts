@@ -315,6 +315,19 @@ function dataToBlob(url: string) {
 	return { blob, objectUrl };
 }
 
+function resolveUrl(
+	url: string,
+	context: ScramjetContext,
+	meta: URLMeta
+): _URL | null {
+	let base = meta.base.href;
+
+	if (String_startsWith(base, "about:"))
+		base = unrewriteUrl(selfLocation!.href, context); // jank!!!!! weird jank!!!
+
+	return tryCanParseURL(url, base);
+}
+
 export function rewriteUrl(
 	url: string | URL,
 	context: ScramjetContext,
@@ -322,6 +335,19 @@ export function rewriteUrl(
 	options?: RewriteUrlOptions
 ) {
 	url = String(url);
+
+	// only with a fragment: without one, a navigation to the document's
+	// own URL loads a new document, which is requested by whoever is
+	// navigating now - and the document's real URL names whoever loaded it
+	// (`$io`), so its `Sec-Fetch-Site` would be stale
+	if (options?.navigateType && String_indexOf(url, "#") !== -1) {
+		const target = resolveUrl(url, context, meta);
+		if (target) {
+			const [withoutFragment, fragment] = splitFragment(target.href);
+			const same = sameDocumentUrl(withoutFragment, fragment, meta);
+			if (same !== null) return same;
+		}
+	}
 
 	if (String_startsWith(url, "javascript:")) {
 		return (
@@ -360,11 +386,7 @@ export function rewriteUrl(
 	) {
 		return url;
 	} else {
-		let base = meta.base.href;
-
-		if (String_startsWith(base, "about:"))
-			base = unrewriteUrl(selfLocation!.href, context); // jank!!!!! weird jank!!!
-		const realUrl = tryCanParseURL(url, base);
+		const realUrl = resolveUrl(url, context, meta);
 		if (!realUrl) return url;
 
 		if (realUrl.protocol != "http:" && realUrl.protocol != "https:") {
@@ -377,17 +399,7 @@ export function rewriteUrl(
 		// going through the codec: the browser reads it off the real URL to
 		// scroll to an element, match `:target`, find a text fragment, and
 		// answer `location.hash` - all of which need the site's own fragment
-		const [withoutFragment, fragment] = splitFragment(realUrl.href);
-
-		// only with a fragment: without one, a navigation to the document's
-		// own URL loads a new document, which is requested by whoever is
-		// navigating now - and the document's real URL names whoever loaded it
-		// (`$io`), so its `Sec-Fetch-Site` would be stale
-		if (options?.navigateType && fragment !== null) {
-			const same = sameDocumentUrl(withoutFragment, fragment, meta);
-			if (same !== null) return same;
-		}
-
+		const fragment = splitFragment(realUrl.href)[1];
 		realUrl.hash = "";
 
 		return (
