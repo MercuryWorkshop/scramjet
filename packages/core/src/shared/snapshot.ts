@@ -24,6 +24,7 @@ export const String_prototype_trim = globalThis.String.prototype.trim;
 export const String_prototype_startsWith =
 	globalThis.String.prototype.startsWith;
 export const String_prototype_indexOf = globalThis.String.prototype.indexOf;
+const String_prototype_lastIndexOf = globalThis.String.prototype.lastIndexOf;
 export const String_prototype_substring = globalThis.String.prototype.substring;
 export const String_prototype_charCodeAt =
 	globalThis.String.prototype.charCodeAt;
@@ -46,6 +47,9 @@ export const String_endsWith = Function_prototype_call.bind(
 ) as (s: string, search: string) => boolean;
 export const String_indexOf = Function_prototype_call.bind(
 	String_prototype_indexOf
+);
+export const String_lastIndexOf = Function_prototype_call.bind(
+	String_prototype_lastIndexOf
 );
 export const String_substring = Function_prototype_call.bind(
 	String_prototype_substring
