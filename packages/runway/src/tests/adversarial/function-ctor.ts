@@ -153,10 +153,6 @@ export default [
 		`,
 	}),
 	basicTest({
-		// KNOWN FAILURE: for the async/generator constructors the interceptor
-		// evaluates `return <source>` *inside a function of the same flavor*, so
-		// what comes back is a Promise (or a generator) that wraps the function
-		// instead of the function itself.
 		name: "functionctor-async-flavor",
 		js: `
 			const AsyncFunction = (async function () {}).constructor;
@@ -166,7 +162,6 @@ export default [
 		`,
 	}),
 	basicTest({
-		// KNOWN FAILURE
 		name: "functionctor-generator-flavor",
 		js: `
 			const GeneratorFunction = (function* () {}).constructor;
@@ -176,13 +171,28 @@ export default [
 		`,
 	}),
 	basicTest({
-		// KNOWN FAILURE
 		name: "functionctor-asyncgenerator-flavor",
 		js: `
 			const AsyncGeneratorFunction = (async function* () {}).constructor;
 			const f = new AsyncGeneratorFunction("yield 1");
 			assertEqual(typeof f, "function", "AsyncGeneratorFunction must produce a function");
 			assertEqual((await f().next()).value, 1, "first yielded value");
+		`,
+	}),
+	basicTest({
+		name: "functionctor-alpine-evaluator",
+		js: `
+			const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+			const f = new AsyncFunction(
+				["__self", "scope"],
+				"with (scope) { __self.result = count + 1 }; __self.finished = true; return __self.result;"
+			);
+			f.result = undefined;
+			f.finished = false;
+			const promise = f(f, { count: 1 });
+			assertEqual(f.finished, true, "runs synchronously up to the first await");
+			assertEqual(f.result, 2, "the result is on the function itself");
+			assertEqual(await promise, 2, "and is what the promise resolves to");
 		`,
 	}),
 ];
