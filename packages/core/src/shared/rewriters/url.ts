@@ -372,12 +372,23 @@ export function rewriteUrl(
 			String_startsWith(url, "data:") &&
 			url.length + context.prefix.href.length + BUFFER > URL_MAX_LENGTH;
 
+		// computed styles show the page these URLs as they are, so there is no
+		// query where nothing needs it - or could be mistaken for one
+		const query =
+			options?.isModule ||
+			options?.isIframe ||
+			options?.destination ||
+			fakeDataURL ||
+			String_indexOf(target, "?%24") !== -1
+				? proxyQuery(context, meta, options, fakeDataURL)
+				: "";
+
 		return (
 			context.prefix.href +
 			(fakeDataURL
 				? rewriteBlob(dataToBlob(target)!.objectUrl, context, meta)
 				: target) +
-			proxyQuery(context, meta, options, fakeDataURL) +
+			query +
 			(fragment ?? "")
 		);
 	} else if (

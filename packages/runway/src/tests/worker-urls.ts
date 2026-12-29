@@ -160,6 +160,21 @@ check("data", await answer(() => new Worker(data(from(X)), { type: "module" })),
 	"origin=" + O + " referer= sec-fetch-dest=worker sec-fetch-mode=cors sec-fetch-site=cross-site");`
 	),
 	page(
+		// computed styles have the proxy's URL, but nothing after the page's
+		"computed-style",
+		`const png = "data:image/png;base64,AAAA", object = blob("x", "image/png");
+const style = document.createElement("style");
+style.textContent = "div { mask-image: url(" + png + ") }";
+const div = document.createElement("div");
+div.style.backgroundImage = "url(" + png + ")";
+div.style.listStyleImage = "url(" + object + ")";
+document.documentElement.append(style, div);
+const got = getComputedStyle(div);
+check("inline", atob(got.backgroundImage.slice(5, -2).split(",")[1]).length, 3);
+check("stylesheet", atob(got.maskImage.slice(5, -2).split(",")[1]).length, 3);
+check("blob", got.listStyleImage.slice(-38, -2) === object.slice(-36), true);`
+	),
+	page(
 		// more than a request to the service worker can carry
 		"data-over-2mb",
 		`const text = await (await fetch("data:text/plain," + "x".repeat(2200000) + "?y")).text();
