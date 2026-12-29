@@ -4,7 +4,8 @@ import { String } from "@/shared/snapshot";
 
 function rewriteFunction<T extends string, U extends "construct" | "apply">(
 	ctx: ProxyCtx<T, U>,
-	client: ScramjetClient
+	client: ScramjetClient,
+	RawFunction: FunctionConstructor
 ) {
 	// CreateDynamicFunction converts arguments before the host CSP check, but
 	// parses them afterwards. Letting the native constructor parse first would
@@ -27,16 +28,17 @@ function rewriteFunction<T extends string, U extends "construct" | "apply">(
 		`return ${stringifiedFunction}`,
 		"(function proxy)"
 	);
-	ctx.return(ctx.fn(content)());
+	// not `ctx.fn`: an async or generator constructor would wrap the result
+	ctx.return(RawFunction(content)());
 }
 
 export default function (client: ScramjetClient, _self: Self) {
 	const handler: Proxy = {
 		apply(ctx: ProxyCtx) {
-			rewriteFunction(ctx, client);
+			rewriteFunction(ctx, client, RawFunction);
 		},
 		construct(ctx) {
-			rewriteFunction(ctx, client);
+			rewriteFunction(ctx, client, RawFunction);
 		},
 	};
 
