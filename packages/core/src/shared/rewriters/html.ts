@@ -461,6 +461,14 @@ export class StreamingHtmlRewriter {
 			this.inject();
 		}
 		this.covered = this.parser.endIndex + 1;
+		// Chromium before 156 reads a section at an integration point as a
+		// comment, so it goes out as text. An empty one hides nothing, and
+		// keeps what is around it apart
+		if (this.parser.inCdata && !this.held && data) {
+			this.copyTo(this.parser.startIndex);
+			this.out += cdataAsText(data);
+			this.cursor = this.covered;
+		}
 	}
 
 	oncomment(data: string) {
@@ -478,6 +486,30 @@ export class StreamingHtmlRewriter {
 	oncdataend() {
 		this.covered = this.parser.endIndex + 1;
 	}
+}
+
+/**
+ * A CDATA section's content as HTML text, a NUL as browsers read it there. The
+ * first character is a reference where it could join what comes before: `<`,
+ * `&am` or a CR.
+ */
+function cdataAsText(data: string): string {
+	let out = "";
+	for (let i = 0; i < data.length; i++) {
+		let c = data[i];
+		if (c === "\r") {
+			if (data[i + 1] === "\n") continue;
+			c = "\n";
+		}
+		if (c === "&") out += "&amp;";
+		else if (c === "<") out += "&lt;";
+		else if (c === "\0") out += "&#xFFFD;";
+		else if (out === "" && (c === "\n" || (c > " " && c <= "~")))
+			out += "&#" + String_charCodeAt(c, 0) + ";";
+		else out += c;
+	}
+
+	return out;
 }
 
 /** an element's attributes, as something to compare */

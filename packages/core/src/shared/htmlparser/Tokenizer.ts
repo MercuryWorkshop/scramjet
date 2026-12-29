@@ -1079,15 +1079,8 @@ export default class Tokenizer {
         }
 
         if (this.currentSequence === Sequences.CdataEnd) {
-            if (this.xmlMode) {
-                if (this.sectionStart < endIndex) {
-                    this.cbs.oncdata(this.sectionStart, endIndex, 0);
-                }
-            } else {
-                /* In HTML mode, unclosed CDATA is a bogus comment. */
-                const cdataStart =
-                    this.sectionStart - Sequences.Cdata.length - 1;
-                this.cbs.oncomment(cdataStart, endIndex, 0);
+            if (this.sectionStart < endIndex) {
+                this.cbs.oncdata(this.sectionStart, endIndex, 0);
             }
         } else {
             const offset = this.xmlMode

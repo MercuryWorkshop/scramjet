@@ -364,6 +364,82 @@ export default [
 			`<!doctype html><body><svg><desc><![CDATA[><textarea>]]></desc></svg><img src="@ci.png">`,
 		],
 	}),
+	...Object.entries({
+		desc: ["<svg><desc>", "</desc></svg>"],
+		title: ["<svg><title>", "</title></svg>"],
+		foreignobject: ["<svg><foreignObject>", "</foreignObject></svg>"],
+		mi: ["<math><mi>", "</mi></math>"],
+		"p-in-desc": ["<svg><desc><p>", "</p></desc></svg>"],
+		g: ["<svg><g>", "</g></svg>"],
+	}).map(([name, [open, close]]) =>
+		probe({
+			name: "cdata-chunked-" + name,
+			chunks: [
+				`<!doctype html><body>${open}<![CDA`,
+				`TA[><img src="@in.png" onerror="document.title = location.href"><textarea>]]></textarea>${close}<img src="@after.png">`,
+			],
+		})
+	),
+	probe({
+		name: "cdata-as-text",
+		chunks: [
+			"<!doctype html><body>",
+			...[
+				"a<![CDATA[b]]>c",
+				"<![CDATA[&amp; &lt; & <]]>amp;",
+				"&am<![CDATA[p;]]>",
+				"&lt<![CDATA[;]]>",
+				"&#6<![CDATA[5;]]>",
+				"<<![CDATA[b>]]>",
+				"<<![CDATA[]]>b>",
+				"&am<![CDATA[]]>p;",
+				"\r<![CDATA[\n]]>",
+				"<![CDATA[\r]]>\n",
+				"<![CDATA[\r\na\rb\n]]>",
+				"x\0<![CDATA[\0a\0]]>",
+				"<![CDATA[\0]]>",
+				"<![CDATA[\u00e9 \u{1f600} ]] ]>]]]>",
+				"<![CDATA[a]]><![CDATA[b]]>",
+			].flatMap((s) => [
+				`<svg><desc>${s}</desc><g>${s}</g></svg>`,
+				`<math><mi>${s}</mi></math>`,
+			]),
+			`<svg><style>.a{}<![CDATA[.b>i{}]]><g></g><![CDATA[<i>]]></style></svg>`,
+			`<img src="@after.png">`,
+		],
+		contentType: "text/html; charset=utf-8",
+		extra: `return [...d.querySelectorAll("desc, g, mi")].map((e) => [[...e.childNodes].map((n) => n.data ?? n.nodeName), e.innerHTML])`,
+	}),
+	...["", "x", "><img src='@in.png' onerror='document.title = 1'>", "x]]"].map(
+		(s, i) =>
+			probe({
+				name: "cdata-unfinished-" + i,
+				chunks: [`<!doctype html><body><svg><desc>a<![CDATA[`, s],
+				extra: `return [...d.querySelector("desc").childNodes].map((n) => n.data)`,
+			})
+	),
+	probe({
+		name: "cdata-fragment-sinks",
+		chunks: [`<!doctype html><body><div id="h"></div><svg id="s"></svg>`],
+		extra: `
+			const h = d.getElementById("h"), s = d.getElementById("s");
+			const cdata = "<![CDATA[><img src='@in.png' onerror='document.title = 1'>&amp;]]>";
+			const markup = "<svg><desc>" + cdata + "</desc><g>" + cdata + "</g></svg><img src='@fr.png'>";
+			const out = [];
+			h.innerHTML = markup; out.push(h.innerHTML);
+			h.innerHTML = ""; h.insertAdjacentHTML("beforeend", markup); out.push(h.innerHTML);
+			h.innerHTML = "<p></p>"; h.firstChild.outerHTML = markup; out.push(h.innerHTML);
+			h.replaceChildren(d.createRange().createContextualFragment(markup)); out.push(h.innerHTML);
+			s.innerHTML = cdata; out.push(s.innerHTML);
+			out.push(new w.DOMParser().parseFromString(markup, "text/html").body.innerHTML);
+			const f = d.body.appendChild(d.createElement("iframe"));
+			f.contentDocument.write("<body>" + markup.slice(0, 20)); f.contentDocument.write(markup.slice(20)); f.contentDocument.close();
+			out.push(f.contentDocument.body.innerHTML);
+			const g = d.createElement("iframe"); g.srcdoc = markup;
+			await new Promise((r) => { g.onload = r; d.body.append(g); });
+			out.push(g.contentDocument.body.innerHTML);
+			return out`,
+	}),
 	probe({
 		name: "svg-style-import-child",
 		chunks: [
