@@ -27,15 +27,14 @@
 //     partial responses outright.
 //   - `Cache-Control: no-store` and `Vary: *` opt out.
 //   - Freshness:
-//       1. `Cache-Control: s-maxage` (private cache treats this same as
-//          max-age),
-//       2. `Cache-Control: max-age`,
-//       3. `Expires`,
-//       4. heuristic 10% × (Date - Last-Modified) per RFC 9111 §4.2.2.
-//   - `Cache-Control: no-cache` / `Pragma: no-cache` / `Cache-Control:
-//     immutable` are honoured.
-//   - `Vary` is honoured by storing one entry per (URL × selected-headers)
-//     pair via the underlying Cache API's built-in matching.
+//       1. `Cache-Control: max-age`,
+//       2. `Expires`,
+//       3. heuristic 10% × (Date - Last-Modified) per RFC 9111 §4.2.2.
+//   - `Cache-Control: no-cache` / `Pragma: no-cache` are honoured, on
+//     a request as well, and so is a request's `Cache-Control: max-age=0`.
+//   - One entry per URL, which answers a request whose headers named by
+//     `Vary` were sent with the same values.
+//   - A successful request with an unsafe method drops the entry for its URL.
 //
 // 304 revalidation isn't handled here yet -- stale entries fall through to
 // a full refetch. Adding it cleanly requires a hook position that lets us
@@ -43,11 +42,11 @@
 // `rewriteBody` runs, without going through `rewriteBody` again. That can
 // come later.
 
-import { BareResponse } from "@mercuryworkshop/proxy-transports";
 import {
-	type ScramjetFetchRequest,
-	type ScramjetHeaders,
-} from "@mercuryworkshop/scramjet";
+	BareResponse,
+	type BareRequestInit,
+} from "@mercuryworkshop/proxy-transports";
+import { type ScramjetFetchRequest } from "@mercuryworkshop/scramjet";
 import { ManagedPlugin } from "@mercuryworkshop/scramjet-controller";
 import type { Frame } from "@mercuryworkshop/scramjet-controller";
 
@@ -55,6 +54,12 @@ export const CACHE_NAME = "scramjet-http-cache-v2";
 
 /** Header recording when this entry entered the cache (ms since epoch). */
 const STORED_AT_HEADER = "x-sj-cached-at";
+
+/** Header with what `selectedHeaders` made of the request for this entry. */
+const SELECTED_HEADER = "x-sj-selected";
+
+/** The methods that change nothing on the server (RFC 9110 §9.2.1). */
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS", "TRACE"]);
 
 /**
  * Status codes RFC 9110 §15.1 marks as "cacheable by default", minus 206:
@@ -81,10 +86,8 @@ interface CacheControlDirectives {
 	private?: boolean;
 	public?: boolean;
 	"max-age"?: number;
-	"s-maxage"?: number;
 	"stale-while-revalidate"?: number;
 	"stale-if-error"?: number;
-	immutable?: boolean;
 }
 
 function parseCacheControl(value: string | null): CacheControlDirectives {
@@ -105,7 +108,6 @@ function parseCacheControl(value: string | null): CacheControlDirectives {
 		if (v.startsWith('"') && v.endsWith('"')) v = v.slice(1, -1);
 		if (
 			name === "max-age" ||
-			name === "s-maxage" ||
 			name === "stale-while-revalidate" ||
 			name === "stale-if-error"
 		) {
@@ -118,16 +120,19 @@ function parseCacheControl(value: string | null): CacheControlDirectives {
 	return out;
 }
 
-/**
- * RFC 9111 §4.2.1 freshness lifetime calculation, simplified for a private
- * cache (so s-maxage is treated identically to max-age).
- */
+function saysNoCache(headers: Headers): boolean {
+	return (
+		parseCacheControl(headers.get("cache-control"))["no-cache"] === true ||
+		(headers.get("pragma") ?? "").toLowerCase().includes("no-cache")
+	);
+}
+
+/** RFC 9111 §4.2.1 freshness lifetime calculation, for a private cache. */
 function freshnessLifetimeSeconds(
 	headers: Headers,
 	cc: CacheControlDirectives,
 	dateMs: number
 ): number | null {
-	if (cc["s-maxage"] !== undefined) return cc["s-maxage"];
 	if (cc["max-age"] !== undefined) return cc["max-age"];
 
 	const expires = headers.get("expires");
@@ -186,20 +191,21 @@ function responseIsStorable(
 	return true;
 }
 
-/** Build a synthetic cache-key Request keyed by the *underlying* URL. */
-function buildCacheKeyRequest(
-	parsedUrl: string,
-	headers: ScramjetHeaders
-): Request {
-	const native = new Headers();
-	for (const [k, v] of headers.toRawHeaders()) {
-		try {
-			native.append(k, v);
-		} catch {}
-	}
-	const cacheKeyUrl =
-		"https://sj-cache.invalid/" + encodeURIComponent(parsedUrl);
-	return new Request(cacheKeyUrl, { method: "GET", headers: native });
+/** The cache key for an *underlying* URL. */
+function cacheKey(parsedUrl: string): string {
+	return "https://sj-cache.invalid/" + encodeURIComponent(parsedUrl);
+}
+
+/**
+ * The values a request was sent with for the headers that `vary` names. The
+ * Cache API can't compare them itself: a native `Request` takes no `Cookie`.
+ */
+function selectedHeaders(vary: string | null, sent: BareRequestInit): string {
+	const headers = nativeHeadersFromRaw(sent.headers ?? []);
+	const names = (vary ?? "").split(",").map((name) => name.trim());
+	const values = names.map((name) => (name ? headers.get(name) : null));
+
+	return encodeURIComponent(JSON.stringify(values));
 }
 
 /** Rebuild a Headers object from the BareResponse's rawHeaders array. */
@@ -222,7 +228,7 @@ function nativeHeadersFromRaw(
 function strippedHeadersFromStored(stored: Response): Headers {
 	const out = new Headers();
 	for (const [k, v] of stored.headers.entries()) {
-		if (k.toLowerCase() === STORED_AT_HEADER) continue;
+		if (k === STORED_AT_HEADER || k === SELECTED_HEADER) continue;
 		try {
 			out.append(k, v);
 		} catch {}
@@ -274,16 +280,18 @@ function splitBody(
 
 /**
  * Build a `Response` to put in the Cache API. Tags it with our internal
- * STORED_AT_HEADER so freshness can be computed on later lookups.
+ * headers, for freshness and `Vary` to be checked on later lookups.
  */
 function buildStorableResponse(
 	body: ReadableStream<Uint8Array> | null,
 	status: number,
 	statusText: string,
-	rawHeaders: ReadonlyArray<readonly [string, string]>
+	rawHeaders: ReadonlyArray<readonly [string, string]>,
+	sent: BareRequestInit
 ): Response {
 	const native = nativeHeadersFromRaw(rawHeaders);
 	native.set(STORED_AT_HEADER, String(Date.now()));
+	native.set(SELECTED_HEADER, selectedHeaders(native.get("vary"), sent));
 	return new Response(NULL_BODY_STATUSES.has(status) ? null : body, {
 		status,
 		statusText,
@@ -311,6 +319,8 @@ export class HttpCachePlugin extends ManagedPlugin {
 	// preresponse hook below knows not to re-store them. WeakMap keys are
 	// the request objects so entries clean themselves up automatically.
 	private cameFromCache = new WeakMap<ScramjetFetchRequest, true>();
+	/** What each request is sent with, cookies included. */
+	private sent = new WeakMap<ScramjetFetchRequest, BareRequestInit>();
 
 	constructor(options: HttpCachePluginOptions = {}) {
 		super("scramjet-http-cache", []);
@@ -333,6 +343,7 @@ export class HttpCachePlugin extends ManagedPlugin {
 		// ----- request: cache lookup --------------------------------------
 		this.tap(hooks.request, async (ctx, props) => {
 			const req = ctx.request;
+			this.sent.set(req, props.init);
 			if (!isCacheableMethod(req.method)) return;
 			const reqCache = req.cache as string;
 			// Honour the request's own cache mode where it asks for fresh data.
@@ -341,10 +352,12 @@ export class HttpCachePlugin extends ManagedPlugin {
 			if (props.earlyResponse) return;
 
 			const cache = await this.openCache();
-			const stored = await cache.match(
-				buildCacheKeyRequest(ctx.parsed.url.href, req.initialHeaders)
-			);
-			if (!stored) {
+			const stored = await cache.match(cacheKey(ctx.parsed.url.href));
+			if (
+				!stored ||
+				stored.headers.get(SELECTED_HEADER) !==
+					selectedHeaders(stored.headers.get("vary"), props.init)
+			) {
 				return;
 			}
 
@@ -354,11 +367,13 @@ export class HttpCachePlugin extends ManagedPlugin {
 			);
 			const cc = parseCacheControl(stored.headers.get("cache-control"));
 
-			const pragmaNoCache = (stored.headers.get("pragma") ?? "")
-				.toLowerCase()
-				.includes("no-cache");
+			const sent = nativeHeadersFromRaw(props.init.headers ?? []);
 			const mustRevalidateBeforeUse =
-				cc["no-cache"] === true || pragmaNoCache || reqCache === "no-cache";
+				saysNoCache(stored.headers) ||
+				saysNoCache(sent) ||
+				// Chromium goes by no other max-age of a request's
+				parseCacheControl(sent.get("cache-control"))["max-age"] === 0 ||
+				reqCache === "no-cache";
 
 			const dateMs = (() => {
 				const d = stored.headers.get("date");
@@ -374,14 +389,7 @@ export class HttpCachePlugin extends ManagedPlugin {
 			const fresh =
 				!mustRevalidateBeforeUse && lifetime !== null && age < lifetime;
 
-			// `immutable` short-circuits the freshness check (RFC 8246)
-			// provided the client hasn't asked for a forced revalidation.
-			const immutable =
-				cc.immutable === true &&
-				reqCache !== "no-cache" &&
-				reqCache !== "reload";
-
-			if (!fresh && !immutable) {
+			if (!fresh) {
 				// Stale; fall through to the network. (TODO: 304 revalidation.)
 				return;
 			}
@@ -411,6 +419,8 @@ export class HttpCachePlugin extends ManagedPlugin {
 				})
 			);
 
+			earlyResponse.url = props.url.href;
+
 			this.cameFromCache.set(req, true);
 			props.earlyResponse = earlyResponse;
 		});
@@ -426,19 +436,19 @@ export class HttpCachePlugin extends ManagedPlugin {
 				return;
 			}
 
+			const { status, statusText, rawHeaders } = props.response;
+			const key = cacheKey(ctx.parsed.url.href);
+			if (!SAFE_METHODS.has(req.method) && status >= 200 && status < 400) {
+				await (await this.openCache()).delete(key, { ignoreVary: true });
+			}
+
 			if ((req.cache as string) === "no-store") return;
 			if (!isCacheableMethod(req.method)) return;
 
-			const headers = nativeHeadersFromRaw(props.response.rawHeaders);
-			if (!responseIsStorable(props.response.status, headers, req.method))
-				return;
+			const headers = nativeHeadersFromRaw(rawHeaders);
+			if (!responseIsStorable(status, headers, req.method)) return;
 
-			const cacheKey = buildCacheKeyRequest(
-				ctx.parsed.url.href,
-				req.initialHeaders
-			);
-
-			const { status, statusText, rawHeaders } = props.response;
+			const sent = this.sent.get(req) ?? {};
 			const store = async (
 				body: ReadableStream<Uint8Array> | null,
 				cancelled?: AbortSignal
@@ -446,8 +456,8 @@ export class HttpCachePlugin extends ManagedPlugin {
 				try {
 					const cache = await this.openCache();
 					await cache.put(
-						cacheKey,
-						buildStorableResponse(body, status, statusText, rawHeaders)
+						key,
+						buildStorableResponse(body, status, statusText, rawHeaders, sent)
 					);
 				} catch (err) {
 					// if nothing read it, the page's copy could not be cancelled
@@ -469,12 +479,11 @@ export class HttpCachePlugin extends ManagedPlugin {
 			// other into the cache. Draining it first held the page's copy
 			// back until the whole body had downloaded, which for a document
 			// is its first byte arriving after its last.
-			props.response = BareResponse.fromNativeResponse(
-				new Response(splitBody(props.response.body, store), {
-					status,
-					statusText,
-					headers,
-				})
+			const { url, redirected } = props.response;
+			props.response = Object.assign(
+				new BareResponse(splitBody(props.response.body, store), props.response),
+				// what a `Response` can't be made with, `Set-Cookie` among it
+				{ url, redirected, rawHeaders }
 			);
 		});
 	}

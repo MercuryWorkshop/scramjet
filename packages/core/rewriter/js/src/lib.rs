@@ -1,5 +1,3 @@
-use std::cell::RefCell;
-
 use oxc::{
 	allocator::{Allocator, Vec},
 	ast_visit::Visit,
@@ -29,12 +27,6 @@ pub enum RewriterError {
 
 	#[error("oxc panicked in parser: {0}")]
 	OxcPanicked(String),
-	#[error("Already rewriting")]
-	AlreadyRewriting,
-	#[error("Not rewriting")]
-	NotRewriting,
-	#[error("Changes left over")]
-	Leftover,
 }
 
 #[derive(Debug)]
@@ -184,65 +176,11 @@ fn build_prelude(config: &Config, flags: &Flags, sourcemap: &[u8]) -> String {
 	format!("{{const $=({})}}", calls.join(","))
 }
 
-pub struct Rewriter {
-	changes: RefCell<Option<JsChanges<'static, 'static>>>,
-}
+pub struct Rewriter;
 
 impl Rewriter {
-	fn take_changes<'alloc: 'data, 'data>(
-		&'data self,
-		alloc: &'alloc Allocator,
-	) -> Result<JsChanges<'alloc, 'data>, RewriterError> {
-		let mut slot = self
-			.changes
-			.try_borrow_mut()
-			.map_err(|_| RewriterError::AlreadyRewriting)?;
-
-		slot.take()
-			.ok_or(RewriterError::AlreadyRewriting)
-			.and_then(|x| {
-				let mut x = unsafe {
-					std::mem::transmute::<JsChanges<'static, 'static>, JsChanges<'alloc, 'data>>(x)
-				};
-				x.set_alloc(alloc)?;
-				Ok(x)
-			})
-	}
-
-	fn put_changes<'alloc: 'data, 'data>(
-		&'data self,
-		mut changes: JsChanges<'alloc, 'data>,
-	) -> Result<(), RewriterError> {
-		if !changes.empty() {
-			return Err(RewriterError::Leftover);
-		}
-
-		let mut slot = self
-			.changes
-			.try_borrow_mut()
-			.map_err(|_| RewriterError::AlreadyRewriting)?;
-
-		if slot.is_some() {
-			Err(RewriterError::NotRewriting)
-		} else {
-			changes.take_alloc()?;
-
-			let changes = unsafe {
-				std::mem::transmute::<JsChanges<'alloc, 'data>, JsChanges<'static, 'static>>(
-					changes,
-				)
-			};
-
-			slot.replace(changes);
-
-			Ok(())
-		}
-	}
-
 	pub fn new() -> Self {
-		Self {
-			changes: RefCell::new(Some(JsChanges::new())),
-		}
+		Self
 	}
 
 	pub fn rewrite<'alloc: 'data, 'data, E: UrlRewriter>(
@@ -278,7 +216,8 @@ impl Rewriter {
 		let (prelude_at, prelude_lead) = prelude_boundary(&parsed.program, js);
 		let prelude_at = prelude_at as usize;
 
-		let jschanges = self.take_changes(alloc)?;
+		let mut jschanges = JsChanges::new();
+		jschanges.set_alloc(alloc)?;
 
 		let mut visitor = Visitor {
 			alloc,
@@ -299,8 +238,6 @@ impl Rewriter {
 		let mut jschanges = visitor.jschanges;
 
 		let changed = jschanges.perform(js, &config, &visitor.flags)?;
-
-		self.put_changes(jschanges)?;
 
 		let sourcemap: Vec<'alloc, u8> = changed.map;
 

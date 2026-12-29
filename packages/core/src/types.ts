@@ -49,6 +49,7 @@ export type ScramjetFlags = {
 	allowInvalidJs: boolean;
 	debugTrampolines: boolean;
 	debugSourceURL: boolean;
+	antiAntiDebugger: boolean;
 	incumbency: IncumbencyMode;
 	encapsulateWorkers: boolean;
 };

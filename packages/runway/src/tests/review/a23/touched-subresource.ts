@@ -2,11 +2,9 @@
 // Real sites: skribbl/globo/yahoo.co.jp Google ad frames get 404 text/html for every script.
 // playwrightTest (not serverTest) so the #3 page error doesn't fail the run by itself.
 import http from "node:http";
-import { playwrightTest } from "../../../testcommon.ts";
+import { listen, playwrightTest } from "../../../testcommon.ts";
 
-const PORT = Number(process.env.RUNWAY_PORT_BASE ?? 4500) + 61;
-
-function start() {
+async function start() {
 	const log: string[] = [];
 	const server = http.createServer((req, res) => {
 		log.push(req.url!);
@@ -66,24 +64,14 @@ function start() {
 			res.end();
 		}
 	});
-	return new Promise<{
-		server: http.Server;
-		log: string[];
-	}>((r) =>
-		server.listen(PORT, () =>
-			r({
-				server,
-				log,
-			})
-		)
-	);
+	return { server, log, port: await listen(server) };
 }
 
 const mk = (name: string, path: string) =>
 	playwrightTest({
 		name,
 		fn: async ({ page, frame, navigate }) => {
-			const { server, log } = await start();
+			const { server, log, port } = await start();
 			const statuses: string[] = [];
 			const onResp = (r: any) => {
 				if (/s\.js|i\.png/.test(decodeURIComponent(r.url())))
@@ -93,7 +81,7 @@ const mk = (name: string, path: string) =>
 			};
 			page.on("response", onResp);
 			try {
-				await navigate(`http://localhost:${PORT}${path}`);
+				await navigate(`http://localhost:${port}${path}`);
 				await new Promise((r) => setTimeout(r, 4000));
 				const title = await frame
 					.locator("body")

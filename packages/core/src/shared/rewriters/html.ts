@@ -19,7 +19,7 @@ import { rewriteCss, unrewriteCss } from "@rewriters/css";
 import { rewriteJs } from "@rewriters/js";
 import { rewriteImportMap } from "@rewriters/importmap";
 import { ScramjetContext } from "@/shared";
-import { htmlRules } from "@/shared/htmlRules";
+import { applyHtmlRule, htmlRules } from "@/shared/htmlRules";
 import { scanFragment } from "@rewriters/fragmentscan";
 import { base64Decode, bytesToBase64 } from "@/shared/util";
 import { Tap } from "@/Tap";
@@ -885,7 +885,8 @@ function traverseParsedHtml(
 
 			if (sel === "*" || Array_indexOf(sel, node.name) !== -1) {
 				const value = attribs[attr];
-				const v = rule.fn(
+				const v = applyHtmlRule(
+					rule,
 					value,
 					context,
 					meta,
@@ -954,7 +955,10 @@ function traverseParsedHtml(
 			"language" in attribs
 		);
 		if (isScriptType(scriptBlockType)) {
-			let js = text.data;
+			// the parser this goes to makes each of these one character, which
+			// would move everything the script's sourcemap points at
+			// https://infra.spec.whatwg.org/#normalize-newlines
+			let js = text.data.replace(/\r\n?/g, "\n");
 			const module = isModuleScriptType(scriptBlockType);
 			attribs[SCRIPT_SOURCE_ATTRIBUTE] = bytesToBase64(TextEncoder_encode(js));
 			const htmlcomment = /<!--[\s\S]*?-->/g;

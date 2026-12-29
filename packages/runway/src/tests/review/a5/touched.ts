@@ -1,5 +1,5 @@
 import http from "http";
-import { playwrightTest } from "../../../testcommon.ts";
+import { listen, playwrightTest } from "../../../testcommon.ts";
 
 // Same as rv5-frames-touched-frame-cookies but ignores pageerrors, to see the
 // functional effect of the controller inject crash in a touched frame.
@@ -7,10 +7,7 @@ export default [
 	playwrightTest({
 		name: "rv5-touched-functional",
 		fn: async ({ page, navigate }) => {
-			const base = Number(process.env.RUNWAY_PORT_BASE) + 60;
-			const A = base,
-				B = base + 1;
-			const mk = (port: number) =>
+			const mk = () =>
 				http.createServer((req, res) => {
 					const path = (req.url || "/").split("?")[0];
 					if (path === "/") {
@@ -33,10 +30,10 @@ export default [
 						parent.postMessage({ which: w, cookie: document.cookie, fetchOk, href: location.href, origin: origin, swType: typeof navigator.serviceWorker }, "*"); }, 500);</script>`);
 					}
 				});
-			const sa = mk(A),
-				sb = mk(B);
-			await new Promise<void>((r) => sa.listen(A, () => r()));
-			await new Promise<void>((r) => sb.listen(B, () => r()));
+			const sa = mk(),
+				sb = mk();
+			const A = await listen(sa),
+				B = await listen(sb);
 			const errs: string[] = [];
 			page.on("pageerror", (e: any) => errs.push(e.message));
 			try {

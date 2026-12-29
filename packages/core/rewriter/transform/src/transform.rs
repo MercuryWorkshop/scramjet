@@ -75,7 +75,8 @@ pub trait Transform<'a>: Ord {
 	type ToLowLevelData: 'a;
 
 	fn span(&self) -> Span;
-	fn into_low_level(self, data: &Self::ToLowLevelData, offset: i32) -> TransformLL<'a>;
+	/// `pos` is where in the output the change goes, as the map has it
+	fn into_low_level(self, data: &Self::ToLowLevelData, pos: u32) -> TransformLL<'a>;
 }
 
 pub struct TransformLL<'a> {

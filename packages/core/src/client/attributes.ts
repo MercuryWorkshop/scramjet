@@ -29,7 +29,7 @@
  */
 
 import type { ScramjetClient } from "@client/index";
-import { htmlRules } from "@/shared/htmlRules";
+import { applyHtmlRule, htmlRules } from "@/shared/htmlRules";
 import {
 	SCRIPT_SOURCE_ATTRIBUTE,
 	eventAttributes,
@@ -322,7 +322,7 @@ export class AttributeLayer {
 			if (selector !== "*" && Array_indexOf(selector, tag) === -1) continue;
 
 			return (value) =>
-				rule.fn(value, client.context, client.meta, (other) =>
+				applyHtmlRule(rule, value, client.context, client.meta, (other) =>
 					this.get(element, other)
 				);
 		}
@@ -443,11 +443,30 @@ export class AttributeLayer {
 		// that side effect has to already see the page's own value
 		this.raw.set(element, mirrorAttributeName(qualifiedName), value);
 
+		// before it lands: the browser takes the policy when the navigation starts
+		this.syncAllow(element, qualifiedName);
+
 		if (rewritten === null) this.raw.remove(element, qualifiedName);
 		else this.raw.set(element, qualifiedName, rewritten);
 
 		this.changed(element, qualifiedName, value);
 		if (stripped) this.reactStripped(element, qualifiedName, old, value);
+	}
+
+	/** Work an iframe's `allow` out again, when what it depends on changes. */
+	private syncAllow(element: Element, changed: string): void {
+		if (changed !== "src" && changed !== "srcdoc" && changed !== "sandbox")
+			return;
+		if (this.localName(element) !== "iframe") return;
+
+		const allow = this.get(element, "allow");
+		if (allow === null) return;
+
+		const rewritten = this.rewriter(element, "allow")!(allow)!;
+		// only then, since the page's observers see the write
+		if (rewritten !== this.raw.get(element, "allow")) {
+			this.raw.set(element, "allow", rewritten);
+		}
 	}
 
 	/** Remove the attribute and its mirror together. */
@@ -468,6 +487,7 @@ export class AttributeLayer {
 		this.detached(node, mirror);
 		if (standIn) this.release(element, qualifiedName, standIn, mirror);
 
+		this.syncAllow(element, qualifiedName);
 		this.changed(element, qualifiedName, null);
 		// a stripped attribute: the document saw only the mirror go, which no
 		// custom element observes

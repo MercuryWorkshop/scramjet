@@ -24,8 +24,6 @@ pub enum TransformError {
 	#[error("Spans inside each other, all spans: {0}")]
 	InvalidSpans(LastSpans),
 
-	#[error("too much code added while applying changes at cursor {0}")]
-	AddedTooLarge(u32),
 	#[error("Allocator already set")]
 	AllocSet,
 	#[error("Allocator not set")]
@@ -49,7 +47,25 @@ impl Display for LastSpans {
 
 pub struct TransformResult<'alloc> {
 	pub source: Vec<'alloc, u8>,
+	/// where the output differs from the source, in [`utf16_len`] units: what
+	/// reads it has the output as a JavaScript string
 	pub map: Vec<'alloc, u8>,
+}
+
+/// How long `bytes` are as a JavaScript string.
+///
+/// A script file is rewritten as it was served, whatever its encoding, so
+/// these may not be UTF-8. What isn't counts as a character a byte, as in the
+/// single-byte encodings.
+fn utf16_len(bytes: &[u8]) -> u32 {
+	if bytes.is_ascii() {
+		return bytes.len() as u32;
+	}
+
+	bytes
+		.utf8_chunks()
+		.map(|x| x.valid().encode_utf16().count() + x.invalid().len())
+		.sum::<usize>() as u32
 }
 
 pub struct Transformer<'alloc, 'data, T: Transform<'data>> {
@@ -117,7 +133,8 @@ impl<'alloc, 'data, T: Transform<'data>> Transformer<'alloc, 'data, T> {
 		let alloc = self.get_alloc()?;
 
 		let mut cursor = 0;
-		let mut offset = 0i32;
+		// how much has been output, in `utf16_len` units
+		let mut pos = 0u32;
 		let mut buffer = Vec::with_capacity_in(js.len() * 2, alloc);
 
 		#[cfg(feature = "debug")]
@@ -186,32 +203,35 @@ impl<'alloc, 'data, T: Transform<'data>> Transformer<'alloc, 'data, T> {
 			let span = change.span();
 			let Span { start, end, .. } = span;
 
-			let transform = change.into_low_level(data, offset);
+			let unchanged = tryget!("cursor -> start", cursor..start, span).as_bytes();
+			buffer.extend_from_slice(unchanged);
+			pos += utf16_len(unchanged);
+
+			let transform = change.into_low_level(data, pos);
 			#[cfg(feature = "debug")]
 			debug_vec.push((span, transform.to_string(&mut itoa, alloc)));
 
-			buffer.extend_from_slice(tryget!("cursor -> start", cursor..start, span).as_bytes());
-
-			let len = transform.apply(&mut itoa, &mut buffer);
+			let before = buffer.len();
+			transform.apply(&mut itoa, &mut buffer);
+			let len = utf16_len(&buffer[before..]);
 			if build_map {
 				// pos
-				map.extend_from_slice(&start.wrapping_add_signed(offset).to_le_bytes());
+				map.extend_from_slice(&pos.to_le_bytes());
 				// size
 				map.extend_from_slice(&len.to_le_bytes());
 			}
+			pos += len;
 
 			match transform.ty {
 				TransformType::Insert => {
-					buffer.extend_from_slice(
-						tryget!("insert: start -> end", start..end, span).as_bytes(),
-					);
+					let kept = tryget!("insert: start -> end", start..end, span).as_bytes();
+					buffer.extend_from_slice(kept);
+					pos += utf16_len(kept);
 
 					if build_map {
 						// INSERT op
 						map.push(0);
 					}
-
-					offset = offset.wrapping_add_unsigned(len);
 				}
 				TransformType::Replace => {
 					if build_map {
@@ -224,11 +244,6 @@ impl<'alloc, 'data, T: Transform<'data>> Transformer<'alloc, 'data, T> {
 							tryget!("replace: start -> end", start..end, span).as_bytes(),
 						);
 					}
-
-					let len =
-						i32::try_from(len).map_err(|_| TransformError::AddedTooLarge(cursor))?;
-					let diff = len.wrapping_sub_unsigned(end - start);
-					offset = offset.wrapping_add(diff);
 				}
 			}
 

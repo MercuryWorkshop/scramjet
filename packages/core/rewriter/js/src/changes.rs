@@ -189,7 +189,7 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 	fn into_low_level(
 		self,
 		(cfg, flags): &Self::ToLowLevelData,
-		offset: i32,
+		pos: u32,
 	) -> TransformLL<'data> {
 		use JsChangeType as Ty;
 		use TransformLL as LL;
@@ -308,7 +308,7 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 			}
 			Ty::SourceTag => LL::insert(transforms![
 				"/*scramtag ",
-				self.span.start.wrapping_add_signed(offset),
+				pos,
 				" ",
 				&flags.sourcetag,
 				"*/"
@@ -390,6 +390,10 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 					receiver.as_str(), ",", c, ","
 				])
 			}
+			// worth what was assigned, whether or not it was the location
+			Ty::AssignmentLeft { name, op: AssignmentOperator::Assign } => LL::replace(transforms![
+				"((t)=>(", &cfg.trysetfn, "(", name, ",\"=\",t)||(", name, "=t),t))("
+			]),
 			Ty::AssignmentLeft { name, op } => LL::replace(transforms![
 				"((t)=>",
 				&cfg.trysetfn,
@@ -499,6 +503,12 @@ impl<'alloc: 'data, 'data> JsChanges<'alloc, 'data> {
 		self.inner.changes().len()
 	}
 
+	/// whether anything was changed after `mark` with no scramtag to undo it by
+	pub fn untagged_since(&self, mark: usize) -> bool {
+		let changes = &self.inner.changes()[mark..];
+		!changes.is_empty() && !changes.iter().any(|c| c.ty == JsChangeType::SourceTag)
+	}
+
 	/// whether a change added after `mark` rewrites the source starting at `pos`
 	pub fn rewrites_at_since(&self, mark: usize, pos: u32) -> bool {
 		self.inner.changes()[mark..]
@@ -509,16 +519,6 @@ impl<'alloc: 'data, 'data> JsChanges<'alloc, 'data> {
 	#[inline]
 	pub fn set_alloc(&mut self, alloc: &'alloc Allocator) -> Result<(), RewriterError> {
 		Ok(self.inner.set_alloc(alloc)?)
-	}
-
-	#[inline]
-	pub fn take_alloc(&mut self) -> Result<(), RewriterError> {
-		Ok(self.inner.take_alloc()?)
-	}
-
-	#[inline]
-	pub fn empty(&self) -> bool {
-		self.inner.empty()
 	}
 
 	#[inline]

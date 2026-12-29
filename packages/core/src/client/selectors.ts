@@ -34,6 +34,7 @@ const MIRRORED_NAMES = [
 	"formaction",
 	"poster",
 	"sandbox",
+	"allow",
 	"integrity",
 	"nonce",
 	"csp",

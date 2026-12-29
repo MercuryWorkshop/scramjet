@@ -15,6 +15,7 @@ import {
 } from "@/shared/snapshot";
 import { SCRAMJETCLIENT } from "@/symbols";
 import { openWindowSteps } from "@client/helpers";
+import { serializeOriginKey } from "@client/shared/postmessage";
 import { Arguments, Returns, Type } from "@client/webidl";
 import { rewriteAttributeSelectors } from "@client/selectors";
 
@@ -178,18 +179,15 @@ export default function (client: ScramjetClient, self: Self) {
 		/**
 		 * https://html.spec.whatwg.org/multipage/browsers.html#dom-document-domain
 		 *
-		 * `siteOrigin`, not `scopeOrigin`: an opaque origin has no effective
-		 * domain and the getter answers the empty string. `scopeOrigin` would
-		 * have handed over part of the storage bucket key it makes up for such
-		 * a document - `about-opaque://<random>` - which is neither a host nor
-		 * stable across a reload.
+		 * An opaque origin has no effective domain, and the getter answers the
+		 * empty string.
 		 */
 		@Type("USVString")
 		get domain(): string {
 			void super.domain;
 
 			const origin = client.siteOrigin;
-			if (origin === null || origin === "null") return "";
+			if (origin === null) return "";
 
 			return new _URL(origin).hostname;
 		}
@@ -202,10 +200,8 @@ export default function (client: ScramjetClient, self: Self) {
 			const origin = client.siteOrigin;
 
 			// step 3: a document on an opaque origin cannot relax it at all,
-			// whatever it was handed. Falling through to the suffix test below
-			// would have compared against the opaque bucket key and put it in
-			// the error message
-			if (origin === null || origin === "null") {
+			// whatever it was handed
+			if (origin === null) {
 				throw client.errors.domException("SecurityError", {
 					set: "domain",
 					on: "Document",
@@ -264,10 +260,13 @@ export default function (client: ScramjetClient, self: Self) {
 				return client.unrewriteUrl(native);
 			}
 			// or is only the proxy's origin, as a srcdoc's is. the document it
-			// came from is the one this one inherited its origin from
+			// came from is the one this one inherited its origin from, or would
+			// have if it were not sandboxed
 			if (native === client.context.prefix.origin + "/") {
-				const origin = (owner ?? client).siteOrigin;
-				return origin && origin !== "null" ? origin + "/" : "";
+				const origin = serializeOriginKey(
+					(owner ?? client).unsandboxedOriginKey
+				);
+				return origin === "null" ? "" : origin + "/";
 			}
 
 			return "";

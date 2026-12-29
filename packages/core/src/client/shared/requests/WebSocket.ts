@@ -197,9 +197,7 @@ export function validateProtocols(
  * The handshake's request headers.
  *
  * `Origin` is the document's security origin - `siteOrigin`, serialized as
- * `"null"` when it is opaque. Not `scopeOrigin`: that is a storage key, and for
- * an opaque document it is a random `about-opaque://` string no browser would
- * ever send.
+ * `"null"` when it is opaque.
  *
  * `Cookie` is the *target's* cookies, the ones a browser would attach to a
  * request to that URL, filtered by SameSite the way a cross-site subresource
@@ -212,16 +210,15 @@ export function webSocketHeaders(
 	url: _URL
 ): RawHeaders {
 	const origin = client.siteOrigin;
-	const opaque = origin === null || origin === "null";
 
 	const sameSite =
-		!opaque &&
+		origin !== null &&
 		registrableDomain(new _URL(origin).hostname) ===
 			registrableDomain(url.hostname);
 
 	const headers: RawHeaders = [
 		["User-Agent", self.navigator.userAgent],
-		["Origin", opaque ? "null" : origin],
+		["Origin", origin ?? "null"],
 	];
 
 	const cookies = client.context.cookieJar.getCookies(

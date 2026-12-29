@@ -236,17 +236,17 @@ export type ImportMapState = {
 	scopes: { prefix: string; map: NormalizedSpecifierMap }[];
 };
 
-/** A resolution: the URL, "blocked" by a null or backtracking entry, or no match. */
-export type ImportMapResolution = ImportMapMatch | "blocked" | null;
+/** What a specifier resolves to, or why it does not, in Chromium's words. */
+export type ModuleResolution = ResolvedModule | { refused: string };
 
 /**
- * What a map resolved a specifier to. A match through a prefix key also says
+ * The URL a specifier resolves to. A match through a prefix key also says
  * which address and what was left of the specifier, because that is how the
  * browser builds a static import's URL from the rewritten map - and a dynamic
  * import of the same module has to come out at the same URL to be the same
  * module.
  */
-export type ImportMapMatch = {
+export type ResolvedModule = {
 	url: _URL;
 	viaPrefix?: { address: _URL; rest: string };
 };
@@ -378,10 +378,15 @@ function matchSpecifierMap(
 	normalized: string,
 	asURL: _URL | null,
 	map: NormalizedSpecifierMap
-): ImportMapResolution {
+): ModuleResolution | null {
 	for (let i = 0; i < map.length; i++) {
 		const { key, address } = map[i];
-		if (key === normalized) return address ? { url: address } : "blocked";
+		const blocked = (why: string) => ({
+			refused: `Import Map: "${normalized}" matches with "${key}" but is blocked ${why}`,
+		});
+		if (key === normalized) {
+			return address ? { url: address } : blocked("by a null value");
+		}
 
 		if (
 			String_endsWith(key, "/") &&
@@ -390,16 +395,18 @@ function matchSpecifierMap(
 				asURL.protocol === "http:" ||
 				asURL.protocol === "https:")
 		) {
-			if (!address) return "blocked";
+			if (!address) return blocked("by a null value");
 			const rest = String_substring(normalized, key.length);
 			let url: _URL;
 			try {
 				url = new _URL(rest, address);
 			} catch {
-				return "blocked";
+				return blocked("due to relative URL parse failure");
 			}
 			// a backtracking `../` out of the mapped prefix
-			if (!String_startsWith(url.href, address.href)) return "blocked";
+			if (!String_startsWith(url.href, address.href)) {
+				return blocked("due to backtracking");
+			}
 
 			return { url, viaPrefix: { address, rest } };
 		}
@@ -410,28 +417,37 @@ function matchSpecifierMap(
 
 /**
  * https://html.spec.whatwg.org/multipage/webappapis.html#resolve-a-module-specifier
- * - the import map half of it, for a module whose URL is `referrer`. Null
- * when no map says anything about the specifier, and the caller resolves it
- * as the URL it is or lets the native refuse it.
+ * for a module whose URL is `referrer`, in a document whose import maps are
+ * `state` - null where there are none. The one answer `import()` and
+ * `import.meta.resolve` both give.
  */
-export function resolveWithImportMaps(
-	state: ImportMapState,
+export function resolveModuleSpecifier(
+	state: ImportMapState | null,
 	specifier: string,
 	referrer: string
-): ImportMapResolution {
+): ModuleResolution {
 	const asURL = urlLike(specifier, referrer);
 	const normalized = asURL ? asURL.href : specifier;
 
-	for (let i = 0; i < state.scopes.length; i++) {
-		const { prefix, map } = state.scopes[i];
-		if (
-			prefix === referrer ||
-			(String_endsWith(prefix, "/") && String_startsWith(referrer, prefix))
-		) {
-			const match = matchSpecifierMap(normalized, asURL, map);
-			if (match !== null) return match;
+	if (state) {
+		for (let i = 0; i < state.scopes.length; i++) {
+			const { prefix, map } = state.scopes[i];
+			if (
+				prefix === referrer ||
+				(String_endsWith(prefix, "/") && String_startsWith(referrer, prefix))
+			) {
+				const match = matchSpecifierMap(normalized, asURL, map);
+				if (match) return match;
+			}
 		}
+
+		const match = matchSpecifierMap(normalized, asURL, state.imports);
+		if (match) return match;
 	}
 
-	return matchSpecifierMap(normalized, asURL, state.imports);
+	if (asURL) return { url: asURL };
+
+	return {
+		refused: 'Relative references must start with either "/", "./", or "../".',
+	};
 }

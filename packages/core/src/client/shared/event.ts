@@ -1,5 +1,5 @@
 import { iswindow } from "@client/entry";
-import { Arguments, Returns } from "@client/webidl";
+import { Arguments, Returns, Type } from "@client/webidl";
 import { ScramjetClient, type Trap } from "@client/index";
 import {
 	readAddEventListenerOptions,
@@ -23,6 +23,20 @@ import {
 } from "@/shared/snapshot";
 
 export default function (client: ScramjetClient, self: Self) {
+	/** The origin of the stream a message is from, if an EventSource fired it. */
+	const streamOrigin = (event: MessageEvent): string | undefined =>
+		client.box.streamOrigins.get(new client.native.Event(event).target);
+
+	// a stream names its own event types, so its messages are not all `message`
+	client.Intercept(class extends MessageEvent<any> {
+		@Type("USVString")
+		get origin(): string {
+			const origin = super.origin;
+
+			return streamOrigin(this) ?? origin;
+		}
+	});
+
 	const handlers = {
 		message: {
 			init(this: MessageEvent) {
@@ -78,7 +92,7 @@ export default function (client: ScramjetClient, self: Self) {
 					// not one of ours: a control message from the service worker or
 					// the embedder. its native origin is the *proxy's*, so that is
 					// the one answer we must not give; the site's own leaks nothing
-					return client.url.origin;
+					return streamOrigin(this) ?? client.siteOrigin ?? "null";
 				},
 				data(this: MessageEvent) {
 					const data = this.data;

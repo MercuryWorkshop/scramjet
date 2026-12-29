@@ -1,9 +1,12 @@
 import type { ScramjetClient } from "@client/index";
+import { sandboxesOrigin } from "@/shared/sandbox";
 import {
+	Array_join,
 	_Map as Map,
 	_WeakSet as WeakSet,
 	String_replace,
 	String_split,
+	String_toLowerCase,
 	drain,
 } from "@/shared/snapshot";
 
@@ -19,10 +22,23 @@ function parse(value: string): Policy {
 		);
 		const values: string[] = [];
 		for (let i = 1; i < parts.length; i++) values[i - 1] = parts[i];
-		const key = parts[0].toLowerCase();
+		const key = String_toLowerCase(parts[0]);
 		if (key && !policy.has(key)) policy.set(key, values);
 	}
 	return policy;
+}
+
+/** Whether a Content-Security-Policy header has a `sandbox` without `allow-same-origin`. */
+export function policySandboxesOrigin(
+	header: string | null | undefined
+): boolean {
+	const policies: string[] = String_split(header ?? "", ",");
+	for (const policy of drain(policies)) {
+		const tokens = parse(policy).get("sandbox");
+		if (tokens && sandboxesOrigin(Array_join(tokens, " "))) return true;
+	}
+
+	return false;
 }
 
 /** The enforced policy container; it survives removal of a delivering meta. */
