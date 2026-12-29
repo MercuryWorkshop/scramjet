@@ -7,6 +7,7 @@ import { deepmerge } from "@fastify/deepmerge";
 import {
 	CookieJar,
 	defaultConfig as scramjetDefaultConfig,
+	resolveFlags,
 	rewriteUrl,
 	ScramjetFetchHandler,
 	ScramjetHeaders,
@@ -17,8 +18,9 @@ import {
 	type FetchHooks,
 	type ScramjetConfig,
 	type ScramjetContext,
-	type ScramjetFlags,
 	type ScramjetInterface,
+	type UnresolvedScramjetConfig,
+	type UnresolvedScramjetFlags,
 	Plugin,
 	unrewriteUrl,
 } from "@mercuryworkshop/scramjet";
@@ -65,7 +67,7 @@ export const config: Config = {
 	},
 };
 
-const scramjetConfig: Partial<ScramjetConfig> = {
+const scramjetConfig: Partial<UnresolvedScramjetConfig> = {
 	flags: {
 		...scramjetDefaultConfig.flags,
 	},
@@ -205,7 +207,7 @@ type ControllerInit = {
 	serviceworker: ServiceWorker;
 	transport: ProxyTransport;
 	config?: Partial<Config>;
-	scramjetConfig?: Partial<ScramjetConfig>;
+	scramjetConfig?: Partial<UnresolvedScramjetConfig>;
 };
 
 type FrameOptions = {
@@ -214,7 +216,7 @@ type FrameOptions = {
 	 * Overrides of the controller's flags for this frame, and for everything
 	 * loaded in it: its subframes and workers run with the same flags.
 	 */
-	flags?: Partial<ScramjetFlags>;
+	flags?: Partial<UnresolvedScramjetFlags>;
 };
 
 export class Controller {
@@ -460,11 +462,11 @@ export class Controller {
 		assertRuntimeScramjetVersion();
 		this.id = makeId();
 		this.config = deepMerge(config, init.config || {}) as Config;
-		this.scramjetConfig = deepMerge(scramjetConfig, scramjetDefaultConfig);
-		this.scramjetConfig = deepMerge(
-			this.scramjetConfig,
+		const sjconfig = deepMerge(
+			deepMerge(scramjetConfig, scramjetDefaultConfig),
 			init.scramjetConfig || {}
-		) as ScramjetConfig;
+		) as UnresolvedScramjetConfig;
+		this.scramjetConfig = { ...sjconfig, flags: resolveFlags(sjconfig.flags) };
 		this.prefix = this.config.prefix + this.id + "/";
 		this.serviceWorkerController = init.serviceworker;
 
@@ -808,7 +810,10 @@ export class Frame {
 		this.scramjetConfig = options.flags
 			? {
 					...controller.scramjetConfig,
-					flags: { ...controller.scramjetConfig.flags, ...options.flags },
+					flags: resolveFlags({
+						...controller.scramjetConfig.flags,
+						...options.flags,
+					}),
 				}
 			: controller.scramjetConfig;
 

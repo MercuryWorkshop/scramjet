@@ -10,7 +10,7 @@ import { ScramjetHeaders } from "@/shared/headers";
 import { HtmlRewriterHooks, ScramjetContext } from "@/shared";
 import { Tap, TapInstance } from "@/Tap";
 import { doHandleFetch } from "./fetch";
-import { _URL, JSON_stringify } from "@/shared/snapshot";
+import { _URL, Error, JSON_stringify } from "@/shared/snapshot";
 
 export { clearScriptRewrites } from "./body";
 
@@ -163,6 +163,15 @@ export class ScramjetFetchHandler extends EventTarget {
 
 	constructor(init: FetchHandlerInit) {
 		super();
+		// a script that fails to rewrite can be passed on as it is
+		// (`allowInvalidJs`), and with this one they all fail
+		const mode: string = init.context.config.flags.incumbency;
+		if (mode === "auto") {
+			throw new Error(
+				'flags.incumbency is still "auto": put the flags through resolveFlags() first'
+			);
+		}
+
 		this.client = new BareCompatibleClient(init.transport);
 		this.context = init.context;
 		this.crossOriginIsolated = init.crossOriginIsolated || false;

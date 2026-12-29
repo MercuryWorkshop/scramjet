@@ -28,44 +28,9 @@
  * inner result passed out as the outer `detail`.
  */
 
-import {
-	Error,
-	String_endsWith,
-	String_split,
-	String_trim,
-} from "@/shared/snapshot";
+import { ownFrame } from "@/shared/incumbency";
+import { String_endsWith } from "@/shared/snapshot";
 import type { AnyFunction } from "@/types";
-
-/** `at name (https://host/path.js:1:2)`, or the same without the name. */
-const FRAME_URL = /\(?((?:https?|blob|data|file):[^\s)]+):\d+:\d+\)?$/;
-
-/**
- * Scramjet's own script URL, taken from a stack frame that is ours by
- * construction - this runs while the client bundle is evaluating.
- *
- * `maskedfiles` is the embedder's list and is matched by filename suffix. That
- * covers the client wherever it is compiled into a file the embedder already
- * names - browser.js bundles it into `inject.js` and masks that - but not a
- * deployment that serves it on its own, and a suffix cannot name it without
- * also matching any page script that happens to share the filename. A frame
- * captured here is unambiguous and needs no configuration to be right.
- *
- * Null off V8, or if the frame format ever changes; callers fall back to the
- * embedder's list.
- */
-export const SCRAMJET_SCRIPT_URL: string | null = (() => {
-	const stack = new Error().stack;
-	if (!stack) return null;
-
-	const lines = String_split(stack, "\n");
-	// line 0 is the `Error` header
-	for (let i = 1; i < lines.length; i++) {
-		const match = FRAME_URL.exec(String_trim(lines[i]));
-		if (match) return match[1];
-	}
-
-	return null;
-})();
 
 /**
  * Whether a stack frame's file is scramjet's own - the client bundle, or a
@@ -79,7 +44,7 @@ export function isOwnScript(
 	url: string,
 	maskedfiles: string[] | undefined
 ): boolean {
-	if (url === SCRAMJET_SCRIPT_URL) return true;
+	if (url === ownFrame?.url) return true;
 	if (!maskedfiles) return false;
 
 	for (let i = 0; i < maskedfiles.length; i++) {

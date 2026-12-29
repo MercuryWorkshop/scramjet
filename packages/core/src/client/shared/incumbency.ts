@@ -8,11 +8,6 @@ import {
 } from "@/shared/snapshot";
 import {
 	CallSite,
-	CallSite_getFunctionName,
-	CallSite_getScriptHash,
-	CallSite_getScriptNameOrSourceURL,
-	CallSite_isEval,
-	CallSite_isToplevel,
 	incumbencyMode,
 	rawCallSites,
 	siteCall,
@@ -232,11 +227,11 @@ export default function (client: ScramjetClient, self: Self) {
 			// body's - holds the page's objects (its receiver, the caller's
 			// scope, its arguments), and holding it would keep them alive
 			const deferrable =
-				siteCall(self, CallSite_isToplevel) === true &&
-				siteCall(self, CallSite_isEval) === false &&
-				siteCall(self, CallSite_getFunctionName) == null;
+				siteCall(self, "isToplevel") === true &&
+				siteCall(self, "isEval") === false &&
+				siteCall(self, "getFunctionName") == null;
 			if (!deferrable) {
-				const hash = siteRead(self, CallSite_getScriptHash, "getScriptHash");
+				const hash = siteRead(self, "getScriptHash");
 				if (hash) client.box.scripthashes[hash] = scriptId;
 				return;
 			}
@@ -257,7 +252,7 @@ export default function (client: ScramjetClient, self: Self) {
 // V8's answer only: registration holds genuine frames, and a lookup asks
 // nothing else of a frame than it ever did
 const scriptName = (site: CallSite): string =>
-	`${siteCall(site, CallSite_getScriptNameOrSourceURL) ?? ""}`;
+	`${siteCall(site, "getScriptNameOrSourceURL") ?? ""}`;
 
 function hashPending(client: ScramjetClient, name: string) {
 	const box = client.box;
@@ -265,7 +260,7 @@ function hashPending(client: ScramjetClient, name: string) {
 	if (!pending) return;
 	delete box.scriptpending[name];
 	for (let i = 0; i < pending.length; i++) {
-		const hash = siteCall(pending[i][0], CallSite_getScriptHash);
+		const hash = siteCall(pending[i][0], "getScriptHash");
 		if (hash) box.scripthashes[hash] = pending[i][1];
 	}
 }
@@ -279,12 +274,12 @@ export function realmForFrame(
 	frame: CallSite
 ): ScriptRealm | null {
 	try {
-		const hash = siteRead(frame, CallSite_getScriptHash, "getScriptHash");
+		const hash = siteRead(frame, "getScriptHash");
 		if (!hash) return null;
 		// a script with the frame's hash has the frame's name too. A frame V8
 		// refuses was made by a page's formatter and could name anything, so it
 		// isn't asked: everything pending is hashed instead
-		if (typeof siteCall(frame, CallSite_isEval) === "boolean") {
+		if (typeof siteCall(frame, "isEval") === "boolean") {
 			hashPending(client, scriptName(frame));
 		} else {
 			const names = Object_keys(client.box.scriptpending);

@@ -5,8 +5,7 @@
 import "./global.d";
 import { base64ToBytes } from "@/shared/util";
 import { setWasm } from "@rewriters/wasm";
-import { pstAvailable } from "@/shared/incumbency";
-import { ScramjetVersionInfo, ScramjetConfig } from "./types";
+import { ScramjetVersionInfo, UnresolvedScramjetConfig } from "./types";
 
 declare const VERSION: string;
 declare const COMMITHASH: string;
@@ -17,7 +16,7 @@ export const versionInfo: ScramjetVersionInfo = {
 	date: BUILDDATE,
 };
 
-export const defaultConfig: ScramjetConfig = {
+export const defaultConfig: UnresolvedScramjetConfig = {
 	globals: {
 		wrapfn: "$scramjet$wrap",
 		wrappropertybase: "$scramjet__",
@@ -49,12 +48,12 @@ export const defaultConfig: ScramjetConfig = {
 		encapsulateWorkers: true,
 		debugSourceURL: false,
 		antiAntiDebugger: false,
-		incumbency: pstAvailable ? "pst" : "lazystamp",
+		incumbency: "auto",
 	},
 	maskedfiles: [],
 };
 
-export const defaultConfigDev: ScramjetConfig = {
+export const defaultConfigDev: UnresolvedScramjetConfig = {
 	...defaultConfig,
 	flags: {
 		...defaultConfig.flags,
@@ -74,6 +73,7 @@ if (REWRITERWASM) {
 	setWasm(base64ToBytes(REWRITERWASM));
 }
 
+export { resolveFlags } from "@/shared/incumbency";
 export * from "./symbols";
 export * from "./types";
 export * from "./Tap";

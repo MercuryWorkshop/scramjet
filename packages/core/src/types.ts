@@ -33,8 +33,9 @@ export interface ScramjetVersionInfo {
  *           bound one.
  * - `none`  No attribution.
  *
- * Nothing substitutes one mode for another at use time: the default flags
- * choose one the engine can do, and a mode set by hand is used as given.
+ * Nothing substitutes one mode for another at use time: `"auto"`, the default,
+ * is replaced by one the engine can do before a config is used (see
+ * `resolveFlags`), and a mode set by hand is used as given.
  */
 export type IncumbencyMode = "pst" | "stamp" | "lazystamp" | "none";
 
@@ -52,6 +53,11 @@ export type ScramjetFlags = {
 	antiAntiDebugger: boolean;
 	incumbency: IncumbencyMode;
 	encapsulateWorkers: boolean;
+};
+
+/** Flags as an embedder gives them; `resolveFlags` makes {@link ScramjetFlags}. */
+export type UnresolvedScramjetFlags = Omit<ScramjetFlags, "incumbency"> & {
+	incumbency: IncumbencyMode | "auto";
 };
 
 export interface ScramjetConfig {
@@ -76,6 +82,11 @@ export interface ScramjetConfig {
 	flags: ScramjetFlags;
 	maskedfiles: string[];
 }
+
+/** A config whose flags are still to go through `resolveFlags`. */
+export type UnresolvedScramjetConfig = Omit<ScramjetConfig, "flags"> & {
+	flags: UnresolvedScramjetFlags;
+};
 
 /**
  * The config for Scramjet initialization.

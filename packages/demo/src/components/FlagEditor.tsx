@@ -1,10 +1,14 @@
 import { createStore, css, type Component } from "dreamland/core";
-import type { IncumbencyMode, ScramjetFlags } from "@mercuryworkshop/scramjet";
-import { defaultConfig, defaultConfigDev } from "@mercuryworkshop/scramjet";
+import type { UnresolvedScramjetFlags } from "@mercuryworkshop/scramjet";
+import {
+	defaultConfig,
+	defaultConfigDev,
+	resolveFlags,
+} from "@mercuryworkshop/scramjet";
 import { cachePlugin, controller } from "..";
 import { defaultScramjetConfig } from "../store";
 
-const flagStore = createStore<ScramjetFlags>(
+const flagStore = createStore<UnresolvedScramjetFlags>(
 	{
 		...defaultScramjetConfig.flags,
 	},
@@ -15,7 +19,8 @@ const flagStore = createStore<ScramjetFlags>(
 	},
 );
 
-const incumbencyModes: Record<IncumbencyMode, string> = {
+const incumbencyModes: Record<UnresolvedScramjetFlags["incumbency"], string> = {
+	auto: "auto (pst where the browser can, else lazystamp)",
 	pst: "pst (V8 stack traces)",
 	stamp: "stamp (every call)",
 	lazystamp: "lazystamp (calls that look like they need it)",
@@ -27,8 +32,13 @@ if (!Object.hasOwn(incumbencyModes, flagStore.incumbency as string)) {
 	flagStore.incumbency = defaultScramjetConfig.flags.incumbency;
 }
 
+// the controller resolves the flags it is given, not ones set on it later
+const applyFlags = () => {
+	Object.assign(controller.scramjetConfig.flags, resolveFlags(flagStore));
+};
+
 // Flag descriptions for better UX
-const flagDescriptions: Record<keyof ScramjetFlags, string> = {
+const flagDescriptions: Record<keyof UnresolvedScramjetFlags, string> = {
 	syncxhr: "Enable synchronous XMLHttpRequest support",
 	disableComputedWrap: "Skip deep js interception for better runtime speed",
 	cleanErrors: "prevent sites from noticing scramjet stack frames",
@@ -64,21 +74,21 @@ const FlagEditor: Component<
 	this.isOpen = false;
 	this.cacheBustStatus = "";
 
-	const setFlag = <K extends keyof ScramjetFlags>(
+	const setFlag = <K extends keyof UnresolvedScramjetFlags>(
 		flag: K,
-		value: ScramjetFlags[K],
+		value: UnresolvedScramjetFlags[K],
 	) => {
-		(flagStore as ScramjetFlags)[flag] = value;
-		Object.assign(controller.scramjetConfig.flags, flagStore);
+		(flagStore as UnresolvedScramjetFlags)[flag] = value;
+		applyFlags();
 	};
 
-	const setAllFlags = (flags: ScramjetFlags) => {
+	const setAllFlags = (flags: UnresolvedScramjetFlags) => {
 		Object.assign(flagStore, flags);
-		Object.assign(controller.scramjetConfig.flags, flagStore);
+		applyFlags();
 	};
 
-	const presetButton = (name: string, flags: ScramjetFlags) => {
-		const keys = Object.keys(flags) as Array<keyof ScramjetFlags>;
+	const presetButton = (name: string, flags: UnresolvedScramjetFlags) => {
+		const keys = Object.keys(flags) as Array<keyof UnresolvedScramjetFlags>;
 		const [first, ...rest] = keys.map((flag) => use(flagStore[flag]));
 		return (
 			<button
@@ -108,7 +118,7 @@ const FlagEditor: Component<
 	};
 	cx.mount = async () => {
 		await controller.wait();
-		Object.assign(controller.scramjetConfig.flags, flagStore);
+		applyFlags();
 	};
 
 	return (
@@ -152,53 +162,56 @@ const FlagEditor: Component<
 						<div class="cache-bust-status">{use(this.cacheBustStatus)}</div>,
 					)}
 					<div class="flags-list">
-						{(Object.keys(flagStore) as Array<keyof ScramjetFlags>).map(
-							(flag) =>
-								flag === "incumbency" ? (
-									<label class="flag-item">
-										<div class="flag-info">
-											<span class="flag-name">{flag}</span>
-											<span class="flag-desc">{flagDescriptions[flag]}</span>
-											<select
-												value={use(flagStore.incumbency)}
-												on:change={(e: Event) =>
-													setFlag(
-														"incumbency",
-														(e.target as HTMLSelectElement)
-															.value as IncumbencyMode,
-													)
-												}
-											>
-												{(Object.keys(incumbencyModes) as IncumbencyMode[]).map(
-													(mode) => (
-														<option
-															value={mode}
-															selected={use(flagStore.incumbency).map(
-																(m) => m === mode,
-															)}
-														>
-															{incumbencyModes[mode]}
-														</option>
-													),
-												)}
-											</select>
-										</div>
-									</label>
-								) : (
-									<label class="flag-item">
-										<input
-											type="checkbox"
-											attr:checked={use(flagStore[flag])}
+						{(
+							Object.keys(flagStore) as Array<keyof UnresolvedScramjetFlags>
+						).map((flag) =>
+							flag === "incumbency" ? (
+								<label class="flag-item">
+									<div class="flag-info">
+										<span class="flag-name">{flag}</span>
+										<span class="flag-desc">{flagDescriptions[flag]}</span>
+										<select
+											value={use(flagStore.incumbency)}
 											on:change={(e: Event) =>
-												setFlag(flag, (e.target as HTMLInputElement).checked)
+												setFlag(
+													"incumbency",
+													(e.target as HTMLSelectElement)
+														.value as UnresolvedScramjetFlags["incumbency"],
+												)
 											}
-										/>
-										<div class="flag-info">
-											<span class="flag-name">{flag}</span>
-											<span class="flag-desc">{flagDescriptions[flag]}</span>
-										</div>
-									</label>
-								),
+										>
+											{(
+												Object.keys(
+													incumbencyModes,
+												) as UnresolvedScramjetFlags["incumbency"][]
+											).map((mode) => (
+												<option
+													value={mode}
+													selected={use(flagStore.incumbency).map(
+														(m) => m === mode,
+													)}
+												>
+													{incumbencyModes[mode]}
+												</option>
+											))}
+										</select>
+									</div>
+								</label>
+							) : (
+								<label class="flag-item">
+									<input
+										type="checkbox"
+										attr:checked={use(flagStore[flag])}
+										on:change={(e: Event) =>
+											setFlag(flag, (e.target as HTMLInputElement).checked)
+										}
+									/>
+									<div class="flag-info">
+										<span class="flag-name">{flag}</span>
+										<span class="flag-desc">{flagDescriptions[flag]}</span>
+									</div>
+								</label>
+							),
 						)}
 					</div>
 				</div>,
