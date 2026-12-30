@@ -544,6 +544,7 @@ function yieldGetInjectScripts(
 						codecDecode: ${codecDecode.toString()},
 						initHeaders: ${JSON.stringify(htmlcontext.headers ?? [])},
 						referrer: ${JSON.stringify(htmlcontext.referrer)},
+						encoding: ${JSON.stringify(meta.encoding)},
 					})
 				`)
 			),

@@ -196,6 +196,8 @@ export async function doHandleFetch(
 		if (initiatorOriginUrl)
 			location.searchParams.set(QP.initiatorOrigin, initiatorOriginUrl.origin);
 		if (parsed.isModule) location.searchParams.set(QP.isModule, "module");
+		if (parsed.scriptEncoding)
+			location.searchParams.set(QP.encoding, parsed.scriptEncoding);
 		// a frame is still a frame after its redirect
 		if (parsed.isIframe) location.searchParams.set(QP.isIframe, "1");
 
@@ -205,10 +207,13 @@ export async function doHandleFetch(
 	if (response.body && !isRedirect(response)) {
 		responseBody = await rewriteBody(handler, request, parsed, response);
 
-		// After rewriting HTML, the body is a JS string which will be encoded as
-		// UTF-8 by the Response constructor. Normalize the Content-Type charset so
+		// What was rewritten is UTF-8 now. Normalize the Content-Type charset so
 		// the browser doesn't try to decode UTF-8 bytes with the original encoding.
-		normalizeContentType(parsed, responseHeaders);
+		normalizeContentType(
+			parsed,
+			responseHeaders,
+			responseBody !== response.body
+		);
 	}
 
 	const respcontext: typeof handler.hooks.fetch.response.context = {
@@ -323,7 +328,7 @@ async function handleBlobOrDataUrlFetch(
 	attachCarriedHeaders(headers, response.rawHeaders);
 
 	// blob urls actually *can* set charsets, so we need to normalize them if it goes down the html path
-	normalizeContentType(parsed, headers);
+	normalizeContentType(parsed, headers, body !== response.body);
 	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
 
 	if (handler.crossOriginIsolated) {

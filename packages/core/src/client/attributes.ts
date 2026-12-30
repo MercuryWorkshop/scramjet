@@ -215,6 +215,23 @@ function mayBeMirrored(qualifiedName: string): boolean {
 	return mirrorable[String_toLowerCase(local)] === true;
 }
 
+/**
+ * Where a rule in `htmlRules` reads another attribute beside its own: the
+ * element, the other attribute, and the one it rewrites. The page can set the
+ * two in either order, so a change to the first rewrites the second again.
+ */
+const REWRITTEN_BY = [
+	{ tag: "meta", by: "http-equiv", name: "content" },
+	{ tag: "link", by: "rel", name: "integrity" },
+	{ tag: "link", by: "rel", name: "href" },
+	{ tag: "link", by: "as", name: "integrity" },
+	{ tag: "link", by: "as", name: "href" },
+	{ tag: "script", by: "type", name: "src" },
+	{ tag: "script", by: "type", name: "href" },
+	{ tag: "script", by: "charset", name: "src" },
+	{ tag: "script", by: "charset", name: "href" },
+];
+
 /** What a rule does to one attribute value; null means "remove the attribute". */
 export type AttributeRewriter = (value: string) => string | null;
 
@@ -388,22 +405,16 @@ export class AttributeLayer {
 			}
 		}
 
-		// a refresh's content is only a URL once `http-equiv` says so, and the
-		// page may well set the two in the other order - so the content is
-		// re-rewritten, from the page's own value, whenever that changes
-		if (qualifiedName === "http-equiv" && this.localName(element) === "meta") {
-			const content = this.get(element, "content");
-			if (content !== null) this.set(element, "content", content);
-		}
-
-		// whether a link's integrity is blanked depends on whether it is a fetch
-		// preload, which the page may say before or after it sets the digest
-		if (
-			(qualifiedName === "rel" || qualifiedName === "as") &&
-			this.localName(element) === "link"
-		) {
-			const integrity = this.get(element, "integrity");
-			if (integrity !== null) this.set(element, "integrity", integrity);
+		for (let i = 0; i < REWRITTEN_BY.length; i++) {
+			const row = REWRITTEN_BY[i];
+			if (row.by !== qualifiedName || row.tag !== this.localName(element))
+				continue;
+			const { name } = row;
+			const own = this.get(element, name);
+			if (own === null) continue;
+			// only then, since the page's observers see the write
+			if (this.rewriter(element, name)!(own) !== this.raw.get(element, name))
+				this.set(element, name, own);
 		}
 
 		// A script's block type controls whether its child text is code, data, or

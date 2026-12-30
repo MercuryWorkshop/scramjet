@@ -26,7 +26,8 @@ import {
 	DEFAULT_REFERRER_POLICY,
 	isDocument,
 } from "./util";
-import { isFetchPreload } from "@/shared/htmlRules";
+import { isFetchPreload, scriptEncoding } from "@/shared/htmlRules";
+import { extractCharsetFromContentType } from "@/shared/sniffEncoding";
 import {
 	applyClientHints,
 	clientHintsAllowed,
@@ -160,11 +161,13 @@ function rewriteLinkHeader(
 				String_split(String_toLowerCase(getParam("rel") ?? ""), /\s+/),
 				"modulepreload"
 			);
+			const encoding = scriptEncoding(getParam, meta);
 
 			return [
 				target.replace(
 					/<([^>]+)>/,
-					(_match, url) => `<${rewriteUrl(url, context, meta, { isModule })}>`
+					(_match, url) =>
+						`<${rewriteUrl(url, context, meta, { isModule, encoding })}>`
 				),
 				...params
 					.filter((param) => keepIntegrity || param.name !== "integrity")
@@ -230,7 +233,12 @@ export async function rewriteResponseHeaders(
 
 	if (headers.has("link")) {
 		const link = headers.get("link")!;
-		const rewritten = rewriteLinkHeader(link, handler.context, parsed.meta);
+		const rewritten = rewriteLinkHeader(link, handler.context, {
+			...parsed.meta,
+			encoding: extractCharsetFromContentType(
+				headers.get("content-type") ?? ""
+			),
+		});
 		headers.set("link", rewritten);
 	}
 
