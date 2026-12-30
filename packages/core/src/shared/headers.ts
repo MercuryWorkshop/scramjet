@@ -1,5 +1,6 @@
 import { RawHeaders } from "@mercuryworkshop/proxy-transports";
 import {
+	Headers_forEach,
 	String_startsWith,
 	String_substring,
 	String_toLowerCase,
@@ -152,7 +153,7 @@ export class ScramjetHeaders {
 	headers = {};
 
 	set(key: string, v: string) {
-		this.headers[key.toLowerCase()] = v;
+		this.headers[String_toLowerCase(key)] = v;
 	}
 
 	append(key: string, v: string) {
@@ -259,9 +260,7 @@ export class ScramjetHeaders {
 
 	static fromNativeHeaders(native: Headers): ScramjetHeaders {
 		const h = new ScramjetHeaders();
-		for (const [k, v] of native.entries()) {
-			h.set(k, v);
-		}
+		Headers_forEach(native, (v, k) => h.set(k, v));
 
 		return h;
 	}

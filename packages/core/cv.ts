@@ -227,6 +227,8 @@ export default definePackage(import.meta.dirname, {
 				"../../rspack.config.ts",
 				// the heritage rewrite rspack runs over src/client (see its header)
 				"tools/intercept-heritage-loader.mjs",
+				// and the check and rewrite of every `for...of` in src
+				"tools/for-of-loader.mjs",
 			],
 			outputs: [
 				"dist/scramjet.js",

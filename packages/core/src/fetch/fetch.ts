@@ -287,7 +287,11 @@ export async function doNetworkFetch(
 		prerespprops
 	);
 
-	return prerespprops.response;
+	const { response } = prerespprops;
+	// a transport in plain JS can hand over a `Headers` or a `Map` here
+	response.rawHeaders = [...response.rawHeaders];
+
+	return response;
 }
 
 function isBlobOrDataUrl(url: _URL): boolean {

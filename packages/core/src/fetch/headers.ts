@@ -15,7 +15,6 @@ import { RawHeaders } from "@mercuryworkshop/proxy-transports";
 import { SafeSet } from "@/shared/htmlparser/safe";
 import {
 	_URL,
-	_Set,
 	Array_includes,
 	String_split,
 	String_startsWith,
@@ -37,7 +36,7 @@ import {
 /**
  * Headers for security policy features that haven't been emulated yet
  */
-const SEC_HEADERS = new _Set([
+const SEC_HEADERS = [
 	"cross-origin-embedder-policy",
 	"cross-origin-opener-policy",
 	"cross-origin-resource-policy",
@@ -70,7 +69,7 @@ const SEC_HEADERS = new _Set([
 	// This needs to be emulated, but for right now it isn't that important of a feature to be worried about
 	// https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Clear-Site-Data
 	"clear-site-data",
-]);
+];
 
 /**
  * WebAuthn and FedCM can't work on the proxy's origin, and the browser asks the
@@ -83,7 +82,7 @@ export const PERMISSIONS_POLICY =
 /**
  * Headers that are actually URLs that need to be rewritten
  */
-const URL_HEADERS = new _Set(["location", "content-location", "referer"]);
+const URL_HEADERS = ["location", "content-location", "referer"];
 
 /**
  * Split `value` at each `separator` outside a `<URI-Reference>` and outside a
