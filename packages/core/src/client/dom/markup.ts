@@ -417,11 +417,11 @@ export default function (client: ScramjetClient, _self: Self) {
 			const visible = client.attributes.nodes(original as Element);
 			const map = new client.native.NamedNodeMap(nCopy.attributes);
 			while (map.length > 0) nCopy.removeAttributeNode(map.item(0));
-			for (let i = 0; i < visible.length; i++) {
-				const attr = new client.native.Attr(visible[i]);
-				const held = client.attributes.attrName(visible[i]);
+			for (const shown of visible) {
+				const attr = new client.native.Attr(shown);
+				const held = client.attributes.attrName(shown);
 				const name = mirroredAttributeName(held) || held;
-				const value = client.attributes.visibleValue(visible[i]);
+				const value = client.attributes.visibleValue(shown);
 				// a null-namespace attribute can have a colon in its name - the HTML
 				// parser makes them - which `setAttributeNS` would take for a prefix
 				if (attr.namespaceURI === null) nCopy.setAttribute(name, value);

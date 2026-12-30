@@ -5,7 +5,6 @@ import {
 	Array_indexOf,
 	String,
 	String_substring,
-	drain,
 } from "@/shared/snapshot";
 import { Arguments, Returns, Type } from "@client/webidl";
 import { foreignContextForElement } from "@client/dom/markup";
@@ -149,7 +148,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			new client.native.Range(self).startContainer,
 			new client.native.Range(self).endContainer,
 		];
-		for (const end of drain(ends)) {
+		for (const end of ends) {
 			for (let n: Node | null = end; n && n !== common; n = parentOf(n)) {
 				if (!isText(n)) return true;
 			}
@@ -305,7 +304,7 @@ export default function (client: ScramjetClient, _self: Self) {
 
 			const parts = covered(this, intersecting(this, root));
 			let out = "";
-			for (const part of drain(parts)) out += part;
+			for (const part of parts) out += part;
 
 			return out;
 		}
@@ -393,7 +392,7 @@ export default function (client: ScramjetClient, _self: Self) {
 					text.record(nodes[i], String_substring(page, endOffset));
 				}
 			}
-			for (const owner of drain(owners)) text.sync(owner);
+			for (const owner of owners) text.sync(owner);
 
 			return fragment;
 		}

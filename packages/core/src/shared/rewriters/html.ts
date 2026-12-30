@@ -76,11 +76,11 @@ let ruleAttributeNames: NullArray<NullArray<string>> | undefined;
 function getRuleAttributeNames(): NullArray<NullArray<string>> {
 	if (ruleAttributeNames) return ruleAttributeNames;
 	const all = nullArray<NullArray<string>>();
-	for (let i = 0; i < htmlRules.length; i++) {
-		const names = Object_keys(htmlRules[i]);
+	for (const rule of htmlRules) {
+		const names = Object_keys(rule);
 		const attributes = nullArray<string>();
-		for (let j = 0; j < names.length; j++) {
-			if (names[j] !== "fn") Array_push(attributes, names[j]);
+		for (const name of names) {
+			if (name !== "fn") Array_push(attributes, name);
 		}
 		Array_push(all, attributes);
 	}
@@ -357,7 +357,7 @@ export class StreamingHtmlRewriter {
 			this.htmlcontext,
 			script
 		);
-		for (let i = 0; i < scripts.length; i++) this.out += render(scripts[i]);
+		for (const element of scripts) this.out += render(element);
 	}
 
 	// parser events
@@ -744,7 +744,7 @@ export function fragmentNeedsRewrite(
 		const rules = getRuleAttributeNames();
 		for (let i = 0; i < rules.length; i++)
 			for (let j = 0; j < rules[i].length; j++) add(rules[i][j]);
-		for (let i = 0; i < eventAttributes.length; i++) add(eventAttributes[i]);
+		for (const name of eventAttributes) add(name);
 		triggerNames = names;
 	}
 
@@ -802,8 +802,7 @@ export function unrewriteHtml(
 		if (node.type === ElementType.Tag) {
 			const { attribs } = node;
 			const keys = Object_keys(attribs);
-			for (let index = 0; index < keys.length; index++) {
-				const key = keys[index];
+			for (const key of keys) {
 				const lower = String_toLowerCase(key);
 				if (lower === SCRIPT_SOURCE_ATTRIBUTE) {
 					const child = node.children[0];
@@ -935,8 +934,7 @@ function traverseParsedHtml(
 		}
 	}
 	const attrKeys = Object_keys(attribs);
-	for (let index = 0; index < attrKeys.length; index++) {
-		const attr = attrKeys[index];
+	for (const attr of attrKeys) {
 		if (
 			attr[0] === "o" &&
 			attr[1] === "n" &&

@@ -12,7 +12,6 @@ import {
 	_WeakSet,
 	Object_create,
 	Function_hasInstance,
-	drain,
 } from "@/shared/snapshot";
 import { FakeWebSocketState } from "./shared/requests/WebSocket";
 import { FakeWebSocketStreamState } from "./shared/requests/WebSocketStream";
@@ -285,7 +284,7 @@ export class SingletonBox {
 		this.clientIds.set(client.id, client);
 
 		const names = Object_getOwnPropertyNames(global);
-		for (const prop of drain(names)) {
+		for (const prop of names) {
 			const desc = Object_getOwnPropertyDescriptor(global, prop);
 			if (desc && typeof desc.value === "function") {
 				let ctors = this.ctors[prop];
@@ -307,11 +306,10 @@ export class SingletonBox {
 		// not `instanceof`, which would run a page-defined
 		// `Symbol.hasInstance` - and callers use the answer to decide whether a
 		// value gets rewritten
-		// indexed rather than `for...of` or `drain`: this is the brand check
-		// every interceptor gates on, the hottest path in the client, and the
-		// bare protocol would have let a page decide its answer
-		for (let i = 0; i < ctors.length; i++) {
-			if (Function_hasInstance(ctors[i], obj)) return true;
+		// this is the brand check every interceptor gates on, the hottest path
+		// in the client
+		for (const ctor of ctors) {
+			if (Function_hasInstance(ctor, obj)) return true;
 		}
 		return false;
 	}

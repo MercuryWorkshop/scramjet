@@ -216,9 +216,9 @@ async function streamHtml(
 	const startDecoding = () => {
 		const all = new _Uint8Array(headLength);
 		let at = 0;
-		for (let i = 0; i < head.length; i++) {
-			all.set(head[i], at);
-			at += head[i].length;
+		for (const chunk of head) {
+			all.set(chunk, at);
+			at += chunk.length;
 		}
 		head = [];
 		meta.encoding = sniffEncoding(all, contentType);

@@ -53,7 +53,6 @@ import {
 	Object_setPrototypeOf,
 	Object_assign,
 	Promise_then,
-	drain,
 	String_startsWith,
 	String_split,
 	Array_includes,
@@ -364,7 +363,7 @@ export class ScramjetClient {
 		// from the descriptors, since a getter can have effects: `window.fence`
 		// makes a deprecation report. An interface object is a data property
 		const globals = this.nativeSnapshot.get(this.global)![0];
-		for (const key of drain(Object_getOwnPropertyNames(globals))) {
+		for (const key of Object_getOwnPropertyNames(globals)) {
 			const value = globals[key].value;
 			if (typeof value === "function" && "prototype" in value) {
 				this.nativeProtos.set(key, value.prototype);
@@ -552,7 +551,7 @@ export class ScramjetClient {
 
 		const modules: ScramjetModule[] = [];
 
-		for (const key of drain(context.keys())) {
+		for (const key of context.keys()) {
 			if (!key.endsWith(".ts")) continue;
 			if (
 				(key.startsWith("./dom/") && "window" in this.global) ||
@@ -570,7 +569,7 @@ export class ScramjetClient {
 			return aorder - border;
 		});
 
-		for (const module of drain(modules)) {
+		for (const module of modules) {
 			// one module throwing used to abort the loop, so a single interface
 			// missing from this realm silently left every module after it
 			// uninstalled. a hooked-but-incomplete realm is bad; an unhooked one

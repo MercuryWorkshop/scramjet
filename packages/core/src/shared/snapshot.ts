@@ -250,14 +250,6 @@ export const Array_map = Function_prototype_call.bind(
 	globalThis.Array.prototype.map
 ) as <T, U>(array: T[], transform: (value: T, index: number) => U) => U[];
 
-/**
- * Its argument. `for...of` in core needs no help any more, since it compiles to
- * an indexed loop (`tools/for-of-loader.mjs`), so the calls to this can go.
- */
-export function drain<T>(items: readonly T[]): readonly T[] {
-	return items;
-}
-
 export const JSON_parse = globalThis.JSON.parse;
 export const JSON_stringify = globalThis.JSON.stringify;
 
@@ -315,7 +307,9 @@ export const Promise_then = Function_prototype_call.bind(
  * page choose what an awaited batch resolved to. This indexes the array and
  * settles each element through the snapshotted `then`.
  *
- * `items` has to be safe to index, as for `drain`.
+ * `items` has to be safe to index: an array this code built, or one a native
+ * returned, and not a live platform collection, whose `length` is a
+ * page-replaceable accessor in its own right.
  */
 export function Promise_all<T>(
 	items: ArrayLike<T | PromiseLike<T>>

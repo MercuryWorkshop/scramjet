@@ -158,8 +158,8 @@ export function parseRequest(
 	// to give way to as well
 	if (hadExtraParams) {
 		url.search = "";
-		for (let i = 0; i < extras.length; i++) {
-			url.searchParams.append(extras[i][0], extras[i][1]);
+		for (const extra of extras) {
+			url.searchParams.append(extra[0], extra[1]);
 		}
 	}
 

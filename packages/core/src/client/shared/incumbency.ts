@@ -288,7 +288,7 @@ export function realmForFrame(
 			hashPending(client, scriptName(frame));
 		} else {
 			const names = Object_keys(client.box.scriptpending);
-			for (let i = 0; i < names.length; i++) hashPending(client, names[i]);
+			for (const name of names) hashPending(client, name);
 		}
 		const scriptId = client.box.scripthashes[hash];
 		return scriptId ? (client.box.scriptrealms[scriptId] ?? null) : null;

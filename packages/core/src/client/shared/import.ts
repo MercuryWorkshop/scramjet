@@ -33,9 +33,9 @@ function readImportOptions(options: any): { init: any; refused: boolean } {
 	const copy: any = { __proto__: null };
 	let refused = false;
 	const entries = Object_entries(attributes);
-	for (let i = 0; i < entries.length; i++) {
-		const key = entries[i][0];
-		copy[key] = entries[i][1];
+	for (const entry of entries) {
+		const key = entry[0];
+		copy[key] = entry[1];
 		if (key !== "type" || typeof copy[key] !== "string") refused = true;
 	}
 

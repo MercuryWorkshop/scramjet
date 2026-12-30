@@ -11,7 +11,6 @@ import {
 	_Map,
 	_Set,
 	_WeakMap,
-	drain,
 } from "@/shared/snapshot";
 import { Arguments, Returns, Type, idlDOMString } from "@client/webidl";
 import { mirrorAttributeName } from "@client/attributes";
@@ -236,7 +235,7 @@ export default function (client: ScramjetClient, self: Self) {
 
 		const names = new _Set<string>();
 		const own = Object_getOwnPropertyNames(style);
-		for (const name of drain(own)) {
+		for (const name of own) {
 			if (!isIndex(name)) names.add(name);
 		}
 		cssAttributesByKind.set(kind, names);

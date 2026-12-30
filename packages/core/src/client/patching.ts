@@ -31,7 +31,6 @@ import {
 	Object_getOwnPropertyDescriptors,
 	Object_getPrototypeOf,
 	Object_setPrototypeOf,
-	drain,
 	String_startsWith,
 	String_trim,
 	String_split,
@@ -325,7 +324,7 @@ export class Patcher {
 	 */
 	Proxy<T extends string>(name: T | readonly T[], handler: Proxy<T>): void {
 		if (Array_isArray(name)) {
-			for (let i = 0; i < name.length; i++) this.Proxy(name[i], handler);
+			for (const each of name) this.Proxy(each, handler);
 
 			return;
 		}
@@ -524,9 +523,9 @@ return { apply, construct };
 		const base = slot.base;
 		let trapsGet = false;
 		let trapsSet = false;
-		for (let i = 0; i < slot.traps.length; i++) {
-			if (slot.traps[i].get) trapsGet = true;
-			if (slot.traps[i].set) trapsSet = true;
+		for (const trap of slot.traps) {
+			if (trap.get) trapsGet = true;
+			if (trap.set) trapsSet = true;
 		}
 
 		if (slot.calls.length > 0 || base?.value || base?.construct) {
@@ -561,8 +560,7 @@ return { apply, construct };
 			next.set = slot.setter ?? native.set;
 		}
 
-		for (let i = 0; i < slot.sites.length; i++) {
-			const site = slot.sites[i];
+		for (const site of slot.sites) {
 			const descriptor: PropertyDescriptor = {
 				enumerable: site.descriptor.enumerable,
 				configurable: site.descriptor.configurable,
@@ -863,7 +861,7 @@ return { apply, construct };
 	/** Wrap an attribute, named from this client's global. See `RawTrap`. */
 	Trap<T extends string>(name: T | readonly T[], descriptor: Trap<T>): void {
 		if (Array_isArray(name)) {
-			for (let i = 0; i < name.length; i++) this.Trap(name[i], descriptor);
+			for (const each of name) this.Trap(each, descriptor);
 
 			return;
 		}
@@ -960,7 +958,7 @@ return { apply, construct };
 			const statics = Object_getOwnPropertyDescriptors(baseclass);
 			const staticSlots = this.slots.get(baseclass);
 			if (staticSlots) {
-				for (const key of drain(Reflect_ownKeys(statics))) {
+				for (const key of Reflect_ownKeys(statics)) {
 					const slot = staticSlots.get(key);
 					if (slot) statics[key as any] = slot.native;
 				}
@@ -1119,13 +1117,13 @@ return { apply, construct };
 			return "value" in desc && desc.writable === false;
 		};
 
-		for (const prop of drain(Reflect_ownKeys(prototypeDescs))) {
+		for (const prop of Reflect_ownKeys(prototypeDescs)) {
 			const classDesc = prototypeDescs[prop];
 			if (isClassMetadata(prop, classDesc, false)) continue;
 			if (isConstructorMember(classDesc.value)) continue;
 			writePrototypeField(prop, baseclass.prototype, classDesc);
 		}
-		for (const prop of drain(Reflect_ownKeys(staticDescs))) {
+		for (const prop of Reflect_ownKeys(staticDescs)) {
 			const handlerDesc = staticDescs[prop];
 			if (isClassMetadata(prop, handlerDesc, true)) continue;
 			const value = handlerDesc.value;

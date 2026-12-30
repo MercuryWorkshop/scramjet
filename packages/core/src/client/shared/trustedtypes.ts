@@ -3,7 +3,6 @@ import {
 	Object_create,
 	Object_defineProperty,
 	Reflect_get,
-	drain,
 } from "@/shared/snapshot";
 
 export default function (client: ScramjetClient) {
@@ -20,11 +19,7 @@ export default function (client: ScramjetClient) {
 			// Native Web IDL still chooses the lookup order and rejects invalid
 			// callbacks. Getters run once, on the original options receiver, and
 			// later changes to the options do not change a policy's callbacks.
-			for (const name of drain([
-				"createHTML",
-				"createScript",
-				"createScriptURL",
-			])) {
+			for (const name of ["createHTML", "createScript", "createScriptURL"]) {
 				Object_defineProperty(dictionary, name, {
 					get() {
 						return (callbacks[name] = Reflect_get(options, name, options));

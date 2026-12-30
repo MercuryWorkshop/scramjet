@@ -32,7 +32,6 @@ import {
 	String_startsWith,
 	_URL,
 	Reflect_apply,
-	drain,
 } from "@/shared/snapshot";
 
 export default function (client: ScramjetClient, self: Self) {
@@ -1509,7 +1508,7 @@ export default function (client: ScramjetClient, self: Self) {
 		"SVGFilterElement",
 	];
 
-	for (const name of drain(SVG_URI_REFERENCES)) {
+	for (const name of SVG_URI_REFERENCES) {
 		client.Trap(`${name}.prototype.href`, {
 			get(ctx) {
 				const animated = ctx.get() as SVGAnimatedString;

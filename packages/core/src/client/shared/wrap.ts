@@ -6,7 +6,6 @@ import {
 	Object_defineProperty,
 	Object_getOwnPropertyDescriptor,
 	Reflect_ownKeys,
-	drain,
 	String_startsWith,
 } from "@/shared/snapshot";
 
@@ -246,7 +245,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 		apply(ctx) {
 			if (!carriesShimKeys(ctx.args[0])) return;
 			const descs = ctx.call() as Record<string | symbol, unknown>;
-			for (const k of drain(Reflect_ownKeys(descs))) {
+			for (const k of Reflect_ownKeys(descs)) {
 				if (isShimKey(k)) delete descs[k];
 			}
 
@@ -257,7 +256,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 	// the bundles' own globals, `$scramjet` and `$scramjetController`, are
 	// ordinary assignments, so enumerable: `Object.keys(window)` and for-in
 	// would list them
-	for (const k of drain(Reflect_ownKeys(self))) {
+	for (const k of Reflect_ownKeys(self)) {
 		if (typeof k !== "string" || !isShimKey(k)) continue;
 		const descriptor = Object_getOwnPropertyDescriptor(self, k);
 		if (descriptor?.enumerable && descriptor.configurable) {
