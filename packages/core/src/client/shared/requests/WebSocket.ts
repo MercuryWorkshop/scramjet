@@ -40,26 +40,6 @@ export const WEBSOCKET_CLOSED = 3;
 
 /** https://websockets.spec.whatwg.org/#closeWebSocket - the abnormal-closure code */
 export const CLOSE_ABNORMAL = 1006;
-/** RFC 6455 7.4.1: the close frame carried no status code */
-export const CLOSE_NO_STATUS = 1005;
-
-/**
- * The code and reason a closed connection reports.
- *
- * Some transports (libcurl's among them) report every close with no code at
- * all, which reaches here as 0 - a value no close frame can carry. If the page
- * started the closing handshake, the server echoes its code back, so that is
- * the best answer; otherwise the frame is as good as statusless.
- */
-export function reportedClose(
-	code: number,
-	reason: string,
-	sent: { code: number; reason: string } | null
-): { code: number; reason: string } {
-	if (code !== 0) return { code, reason };
-
-	return sent ?? { code: CLOSE_NO_STATUS, reason: "" };
-}
 
 /** The length of `reason` as it travels in the close frame: UTF-8 bytes. */
 export const utf8Length = (reason: string): number =>
@@ -323,8 +303,6 @@ export type FakeWebSocketState = {
 	 * handshake, is closed the moment it opens and heard from no more.
 	 */
 	failed: boolean;
-	/** The close frame the page sent, if it started the closing handshake. */
-	sentClose: { code: number; reason: string } | null;
 	/** Report the failure `failed` records, from a task of its own. */
 	fail: () => void;
 	steps: OrderedSteps;
@@ -391,7 +369,6 @@ export default function (client: ScramjetClient, self: Self) {
 				barews,
 				readyState: WEBSOCKET_CONNECTING,
 				failed: false,
-				sentClose: null,
 				fail: () => {
 					setTimeout(() => {
 						state.steps.push(() => {
@@ -474,20 +451,8 @@ export default function (client: ScramjetClient, self: Self) {
 					if (state.readyState === WEBSOCKET_CONNECTING) {
 						connectionClosed(CLOSE_ABNORMAL, "", true);
 					} else {
-						const reported = reportedClose(code, reason, state.sentClose);
-						connectionClosed(reported.code, reported.reason, false);
+						connectionClosed(code, reason, false);
 					}
-				});
-			});
-			barews.addEventListener("error", () => {
-				if (finished()) return;
-
-				// the transport reports a failure as an `error` and may never
-				// follow it with a `close`, so this is the connection closing,
-				// and a `close` from it afterwards is ignored
-				state.steps.push(() => {
-					if (state.readyState === WEBSOCKET_CLOSED) return;
-					connectionClosed(CLOSE_ABNORMAL, "", true);
 				});
 			});
 			barews.addEventListener("message", (ev: MessageEvent) => {
@@ -786,9 +751,8 @@ export default function (client: ScramjetClient, self: Self) {
 			}
 
 			// step 3.4: start the closing handshake
-			ws.sentClose = { code: code ?? 1000, reason: reason ?? "" };
 			try {
-				ws.barews.close(ws.sentClose.code, ws.sentClose.reason);
+				ws.barews.close(code ?? 1000, reason ?? "");
 			} catch {}
 		}
 	});

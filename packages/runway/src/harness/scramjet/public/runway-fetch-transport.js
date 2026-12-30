@@ -32,8 +32,10 @@ class RunwayFetchTransport {
 			statusText: res.statusText,
 		};
 	}
-	connect() {
-		throw new Error("no websockets in the fetch transport");
+	// no websockets here
+	connect(url, protocols, requestHeaders, onopen, onmessage, onclose) {
+		setTimeout(() => onclose(1006, ""), 0);
+		return [() => {}, () => {}];
 	}
 }
 window.RunwayFetchTransport = RunwayFetchTransport;

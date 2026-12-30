@@ -72,8 +72,7 @@ class RemoteTransport implements ProxyTransport {
 		requestHeaders: RawHeaders,
 		onopen: (protocol: string, extensions: string) => void,
 		onmessage: (data: Blob | ArrayBuffer | string) => void,
-		onclose: (code: number, reason: string) => void,
-		onerror: (error: string) => void
+		onclose: (code: number, reason: string) => void
 	): [
 		(data: Blob | ArrayBuffer | string) => void,
 		(code: number, reason: string) => void,
@@ -81,28 +80,21 @@ class RemoteTransport implements ProxyTransport {
 		const channel = new MessageChannel();
 		const port = channel.port1;
 		console.warn("connecting");
-		this.rpc
-			.call(
-				"connect",
-				{
-					url: url.href,
-					protocols,
-					requestHeaders,
-					port: channel.port2,
-				},
-				[channel.port2]
-			)
-			.then((response) => {
-				console.log(response);
-				if (response.result === "success") {
-					onopen(response.protocol, response.extensions);
-				} else {
-					onerror(response.error);
-				}
-			});
+		this.rpc.call(
+			"connect",
+			{
+				url: url.href,
+				protocols,
+				requestHeaders,
+				port: channel.port2,
+			},
+			[channel.port2]
+		);
 		port.onmessage = (ev) => {
 			const message = ev.data as WebSocketMessage;
-			if (message.type === "data") {
+			if (message.type === "open") {
+				onopen(message.protocol, message.extensions);
+			} else if (message.type === "data") {
 				onmessage(message.data);
 			} else if (message.type === "close") {
 				onclose(message.code, message.reason);
@@ -110,7 +102,6 @@ class RemoteTransport implements ProxyTransport {
 		};
 		port.onmessageerror = (ev) => {
 			console.error("onmessageerror (this should never happen!)", ev);
-			onerror("Message error in transport port");
 		};
 
 		return [
@@ -124,10 +115,11 @@ class RemoteTransport implements ProxyTransport {
 					data instanceof ArrayBuffer ? [data] : []
 				);
 			},
-			(code) => {
+			(code, reason) => {
 				postMessage(port, {
 					type: "close",
-					code: code,
+					code,
+					reason,
 				});
 			},
 		];

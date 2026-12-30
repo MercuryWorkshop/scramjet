@@ -31,7 +31,6 @@ import {
 	WEBSOCKET_CONNECTING,
 	WEBSOCKET_OPEN,
 	parseWebSocketUrl,
-	reportedClose,
 	validateClose,
 	validateProtocols,
 	webSocketHeaders,
@@ -223,8 +222,6 @@ export default function (client: ScramjetClient, self: Self) {
 			// the handshake was abandoned: the transport is closed the moment
 			// it opens, and nothing it says after that reaches the page
 			let failed = false;
-			// the close frame the page sent, if it started the closing handshake
-			let sentClose: { code: number; reason: string } | null = null;
 
 			const readable = new ReadableStream({
 				start(controller) {
@@ -339,9 +336,8 @@ export default function (client: ScramjetClient, self: Self) {
 
 					state.readyState = WEBSOCKET_CLOSING;
 					// a close with a reason but no code carries 1000
-					sentClose = { code: code ?? 1000, reason };
 					try {
-						barews.close(sentClose.code, sentClose.reason);
+						barews.close(code ?? 1000, reason);
 					} catch {}
 				},
 			};
@@ -384,21 +380,8 @@ export default function (client: ScramjetClient, self: Self) {
 					if (state.readyState === WEBSOCKET_CONNECTING) {
 						connectionClosed(CLOSE_ABNORMAL, "", false);
 					} else {
-						const reported = reportedClose(code, reason, sentClose);
-						connectionClosed(
-							reported.code,
-							reported.reason,
-							reported.code !== CLOSE_ABNORMAL
-						);
+						connectionClosed(code, reason, code !== CLOSE_ABNORMAL);
 					}
-				});
-			});
-			barews.addEventListener("error", () => {
-				if (finished()) return;
-
-				steps.push(() => {
-					if (state.readyState === WEBSOCKET_CLOSED) return;
-					connectionClosed(CLOSE_ABNORMAL, "", false);
 				});
 			});
 			barews.addEventListener("message", (ev: MessageEvent) => {

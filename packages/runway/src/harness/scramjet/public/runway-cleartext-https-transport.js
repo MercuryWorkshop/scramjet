@@ -153,7 +153,7 @@ class RunwayCleartextHttpsTransport {
 		return this.inner.request(wire, method, body, hdrs, signal);
 	}
 
-	connect(url, protocols, requestHeaders, onopen, onmessage, onclose, onerror) {
+	connect(url, protocols, requestHeaders, onopen, onmessage, onclose) {
 		const { url: wire, logicalHostname } = this.#rewriteWithMeta(url);
 		const hdrs =
 			logicalHostname != null
@@ -165,8 +165,7 @@ class RunwayCleartextHttpsTransport {
 			hdrs,
 			onopen,
 			onmessage,
-			onclose,
-			onerror
+			onclose
 		);
 	}
 }
