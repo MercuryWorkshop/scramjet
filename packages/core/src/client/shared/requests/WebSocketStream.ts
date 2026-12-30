@@ -213,7 +213,7 @@ export default function (client: ScramjetClient, self: Self) {
 			const barews = client.bare.createWebSocket(
 				parsed.href,
 				protocols,
-				webSocketHeaders(client, self, parsed)
+				webSocketHeaders(client, self)
 			);
 
 			const steps = new OrderedSteps();
