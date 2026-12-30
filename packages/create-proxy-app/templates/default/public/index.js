@@ -34,7 +34,7 @@ async function navigate(url) {
 	if (!frame || !controller) {
 		await init();
 	}
-	if (!url.startsWith("http")) {
+	if (!/^https?:\/\//i.test(url)) {
 		url = `https://${url}`;
 	}
 	await frame.go(url);
