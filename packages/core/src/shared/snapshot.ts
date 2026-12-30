@@ -36,7 +36,7 @@ export const String_charCodeAt = Function_prototype_call.bind(
 );
 export const String_split = Function_prototype_call.bind(
 	String_prototype_split
-);
+) as (s: string, separator: string | RegExp, limit?: number) => string[];
 export const String_trim = Function_prototype_call.bind(String_prototype_trim);
 export const String_startsWith = Function_prototype_call.bind(
 	String_prototype_startsWith
@@ -239,9 +239,9 @@ export const Array_indexOf = Function_prototype_call.bind(
  * `filter` and `map` rather than the methods, for the same reason everything
  * else here is captured: the page can replace `Array.prototype.filter`. They
  * are also the array operations that do *not* run the iteration protocol -
- * unlike `for...of`, destructuring and spread, which reach
- * `%IteratorPrototype%[@@iterator]` and `Array.prototype[@@iterator]`, both of
- * which are writable and configurable. See `no-unsafe-iteration`.
+ * unlike destructuring and spread, which reach `Array.prototype[@@iterator]`
+ * and `%ArrayIteratorPrototype%.next`, both of which are writable. See
+ * `no-unsafe-iteration`.
  */
 export const Array_filter = Function_prototype_call.bind(
 	globalThis.Array.prototype.filter
@@ -251,52 +251,11 @@ export const Array_map = Function_prototype_call.bind(
 ) as <T, U>(array: T[], transform: (value: T, index: number) => U) => U[];
 
 /**
- * A `for...of`-able view of `items` that a page cannot hijack.
- *
- * `for...of`, array destructuring and spread all run the iteration protocol,
- * and every lookup in it lands somewhere a page can write: `@@iterator` on
- * `Array.prototype` and on `%IteratorPrototype%`, `next` on the iterator's own
- * prototype, and `done`/`value` whenever the result object inherits them.
- * Reaching the *value* through `client.native` does not help, because the
- * iteration never touches the native.
- *
- * This hands back a protocol built entirely from own properties of objects
- * created right here, so each of those lookups resolves before it reaches
- * anything the page can reassign. `for (const x of drain(xs))` is then exactly
- * as safe as an indexed loop, and reads like the loop it replaces.
- *
- * `items` has to be something already safe to index: an array this code built
- * - `Object_keys`, `Reflect_ownKeys`, a literal, a native's return value - and
- * not a live platform collection, whose `length` is a page-replaceable
- * accessor in its own right.
- *
- * Costs roughly ten times an indexed loop per element. That is nothing at the
- * sizes it is used on here, and it is the one reason `SingletonBox.instanceof`
- * stays indexed.
+ * Its argument. `for...of` in core needs no help any more, since it compiles to
+ * an indexed loop (`tools/for-of-loader.mjs`), so the calls to this can go.
  */
-export function drain<T>(items: ArrayLike<T>): Iterable<T> {
-	return {
-		[Symbol_iterator](): Iterator<T> {
-			let i = 0;
-			// one result object, reused. The protocol reads `done` and `value`
-			// off it before asking for the next step, so a fresh one per step
-			// buys nothing the engine does not already elide
-			const step = { done: false, value: undefined as T };
-
-			return {
-				next() {
-					if (i < items.length) {
-						step.value = items[i++];
-					} else {
-						step.done = true;
-						step.value = undefined as T;
-					}
-
-					return step as IteratorResult<T>;
-				},
-			};
-		},
-	};
+export function drain<T>(items: readonly T[]): readonly T[] {
+	return items;
 }
 
 export const JSON_parse = globalThis.JSON.parse;
@@ -515,6 +474,9 @@ export const _URL = makeWrap(globalThis.URL);
 export type _URL = Wrapped<URL>;
 export const _Headers = makeWrap(globalThis.Headers);
 export type _Headers = Wrapped<Headers>;
+export const Headers_forEach = Function_prototype_call.bind(
+	globalThis.Headers.prototype.forEach
+) as (headers: Headers, callback: (value: string, key: string) => void) => void;
 export const _Date = makeWrap(globalThis.Date);
 export type _Date = Wrapped<Date>;
 export const _URLSearchParams = makeWrap(globalThis.URLSearchParams);

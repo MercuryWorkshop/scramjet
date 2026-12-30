@@ -41,7 +41,6 @@ import {
 	Promise_resolve,
 	String,
 	_Map,
-	_Set,
 } from "@/shared/snapshot";
 
 /**
@@ -91,7 +90,7 @@ function sfList(value: unknown): string | null {
 }
 
 /** Which hints each origin has asked for, for as long as this realm lives. */
-const accepted = new _Map<string, _Set<string>>();
+const accepted = new _Map<string, string[]>();
 
 let values: Record<string, string> | null = null;
 let pending: Promise<void> | null = null;
@@ -181,12 +180,10 @@ export function acceptClientHints(url: URL, headers: ScramjetHeaders) {
 	const header = headers.get("accept-ch");
 	if (header === null || !hintsReachable(url)) return;
 
-	const wanted = new _Set(
-		header
-			.split(",")
-			.map((token) => token.trim().toLowerCase())
-			.filter((token) => token in HIGH_ENTROPY)
-	);
+	const wanted = header
+		.split(",")
+		.map((token) => token.trim().toLowerCase())
+		.filter((token) => token in HIGH_ENTROPY);
 	accepted.set(url.origin, wanted);
 }
 

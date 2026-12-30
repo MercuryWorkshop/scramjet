@@ -242,8 +242,9 @@ const swcOptions = {
 export const tsloader = {
 	test: /\.ts$/,
 	exclude: ["/node_modules/"],
-	// loaders run last to first: the heritage rewrite has to see the TS source,
-	// before swc lowers the decorators
+	// loaders run last to first: the loop rewrite has to see the file as it is on
+	// disk, whose types it reads, and the heritage rewrite the TS source, before
+	// swc lowers the decorators
 	use: [
 		{
 			loader: "builtin:swc-loader",
@@ -254,6 +255,9 @@ export const tsloader = {
 				__dirname,
 				"packages/core/tools/intercept-heritage-loader.mjs",
 			),
+		},
+		{
+			loader: resolve(__dirname, "packages/core/tools/for-of-loader.mjs"),
 		},
 	],
 	type: "javascript/auto",

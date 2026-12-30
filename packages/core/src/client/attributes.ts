@@ -38,6 +38,8 @@ import {
 import { rewriteJs } from "@rewriters/js";
 import {
 	_Map,
+	Array_from,
+	Array_includes,
 	Array_indexOf,
 	Reflect_apply,
 	String,
@@ -612,10 +614,7 @@ export class AttributeLayer {
 			if (observed === undefined || observed === null) return;
 			// the page's own iterable, so its own iteration protocol is the one
 			// the browser would run too, when `define()` converts it
-			// eslint-disable-next-line scramjet-core/no-unsafe-iteration
-			for (const entry of observed as Iterable<unknown>) {
-				if (String(entry) === name) listed = true;
-			}
+			listed = Array_includes(Array_from(observed, String), name);
 		} catch {
 			return;
 		}
