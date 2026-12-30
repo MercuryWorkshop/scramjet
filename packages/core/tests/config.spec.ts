@@ -3,8 +3,8 @@ import type { ScramjetConfig, ScramjetOptions } from "../src/types";
 
 // a V8 without script hashes
 vi.mock("../src/shared/incumbency", () => ({
-	pstAvailable: false,
-	prepareStackTraceAvailable: true,
+	pstAvailable: () => false,
+	prepareStackTraceAvailable: () => true,
 }));
 
 import { settleConfig } from "../src/shared/config";
@@ -39,6 +39,13 @@ it("takes the first of a list that works here", () => {
 		strategies: { incumbency: ["pst", "stamp", "none"] },
 	});
 	expect(strategies.incumbency).toBe("stamp");
+});
+
+it("picks from the base's lists too, and takes a settled base", () => {
+	const lists = { incumbency: ["pst", "lazystamp"], stackLeaks: ["pst"] };
+	const settled = settleConfig({}, { ...base, strategies: lists } as any);
+	expect(settled).toEqual(base);
+	expect(settleConfig({}, settled)).toEqual(base);
 });
 
 it.each([

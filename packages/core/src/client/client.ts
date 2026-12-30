@@ -53,6 +53,7 @@ import {
 } from "@/shared/snapshot";
 import { createIndirectEval } from "./shared/eval";
 import { NativeErrors, type NativeErrorSite } from "./nativeerror";
+import { takeOwnFrame } from "@/shared/incumbency";
 import { serializeOriginKey } from "./shared/postmessage";
 import { policySandboxesOrigin } from "./csp";
 import { sandboxesOrigin } from "@/shared/sandbox";
@@ -400,6 +401,8 @@ export class ScramjetClient {
 		public global: GlobalThis,
 		public init: ScramjetClientInit
 	) {
+		takeOwnFrame();
+
 		if (SCRAMJETCLIENT in global) {
 			dbg.error(
 				"attempted to initialize a scramjet client, but one is already loaded - this is very bad"

@@ -5,8 +5,7 @@
 import "./global.d";
 import { base64ToBytes } from "@/shared/util";
 import { setWasm } from "@rewriters/wasm";
-import { prepareStackTraceAvailable, pstAvailable } from "@/shared/incumbency";
-import { ScramjetVersionInfo, ScramjetConfig, ScramjetOptions } from "./types";
+import { CompleteOptions, ScramjetVersionInfo, ScramjetOptions } from "./types";
 
 declare const VERSION: string;
 declare const COMMITHASH: string;
@@ -17,7 +16,7 @@ export const versionInfo: ScramjetVersionInfo = {
 	date: BUILDDATE,
 };
 
-export const defaultConfig: ScramjetConfig = {
+export const defaultConfig: CompleteOptions = {
 	globals: {
 		wrapfn: "$scramjet$wrap",
 		wrappropertybase: "$scramjet__",
@@ -37,10 +36,10 @@ export const defaultConfig: ScramjetConfig = {
 		tempunusedid: "$scramjet$tempunused",
 	},
 	strategies: {
-		incumbency: pstAvailable ? "pst" : "lazystamp",
+		incumbency: ["pst", "lazystamp"],
 		computedKeys: "checked",
 		functionSource: "scramtags",
-		stackLeaks: prepareStackTraceAvailable ? "pst" : "none",
+		stackLeaks: ["pst", "none"],
 		invalidScripts: "run",
 	},
 	debug: {

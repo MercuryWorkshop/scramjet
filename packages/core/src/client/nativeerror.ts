@@ -28,41 +28,9 @@
  * inner result passed out as the outer `detail`.
  */
 
-import {
-	Error,
-	String_endsWith,
-	String_split,
-	String_trim,
-} from "@/shared/snapshot";
+import { ownFrame } from "@/shared/incumbency";
+import { String_endsWith } from "@/shared/snapshot";
 import type { AnyFunction } from "@/types";
-
-/** `at name (https://host/path.js:1:2)`, or the same without the name. */
-const FRAME_URL = /\(?((?:https?|blob|data|file):[^\s)]+):\d+:\d+\)?$/;
-
-/**
- * Scramjet's own script URL, taken from a stack frame that is ours by
- * construction - this runs while the client bundle is evaluating.
- *
- * `maskedfiles` is the embedder's list, matched by the end of the URL. It can
- * leave this script out, or name it by a filename that a page's script has too.
- * A frame captured here is unambiguous and needs no configuration to be right.
- *
- * Null off V8, or if the frame format ever changes; callers fall back to the
- * embedder's list.
- */
-export const SCRAMJET_SCRIPT_URL: string | null = (() => {
-	const stack = new Error().stack;
-	if (!stack) return null;
-
-	const lines = String_split(stack, "\n");
-	// line 0 is the `Error` header
-	for (let i = 1; i < lines.length; i++) {
-		const match = FRAME_URL.exec(String_trim(lines[i]));
-		if (match) return match[1];
-	}
-
-	return null;
-})();
 
 /**
  * Whether a stack frame's file is scramjet's own - the client bundle, or a
@@ -71,12 +39,16 @@ export const SCRAMJET_SCRIPT_URL: string | null = (() => {
  * Used both to drop scramjet's frames out of a page's stack and to skip past
  * them when scramjet is reading a stack for itself, where the first frame that
  * is *not* ours is the script that called in.
+ *
+ * `maskedfiles` is the embedder's list, matched by the end of the URL. It can
+ * leave the client's script out, or name it by a filename that a page's script
+ * has too, so that one is told by a frame of its own.
  */
 export function isOwnScript(
 	url: string,
 	maskedfiles: string[] | undefined
 ): boolean {
-	if (url === SCRAMJET_SCRIPT_URL) return true;
+	if (url === ownFrame?.getFileName?.()) return true;
 	if (!maskedfiles) return false;
 
 	for (const file of maskedfiles) {

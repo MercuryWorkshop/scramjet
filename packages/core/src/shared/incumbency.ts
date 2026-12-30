@@ -3,7 +3,6 @@ import {
 	Error,
 	Object_defineProperty,
 	Object_getOwnPropertyDescriptor,
-	Object_getPrototypeOf,
 	Reflect_apply,
 	Reflect_deleteProperty,
 } from "@/shared/snapshot";
@@ -113,49 +112,27 @@ export function rawCallSites(frames: number): CallSite[] | null {
 }
 
 /**
- * Whether this engine can do `pst`: `Error.prepareStackTrace` handing back
- * CallSites, and `getScriptHash` populated on them.
- *
- * Probed once while the bundle is still evaluating, which is before any client
- * module traps `Error.prepareStackTrace` and before the page has run.
- *
- * It measures the bundle's own script, so a deployment that injects scramjet
- * somewhere a hash is not computed for - CDP evaluation, where the hash comes
- * back empty - reads as unavailable even though the page's own scripts would
- * have had one. The defaults select `lazystamp` when this probe fails.
+ * A frame of the bundle's own. A page can't change V8's methods, but it can put
+ * others in their place on a frame it gets hold of, so every frame is asked
+ * through this one's: they throw for anything that isn't a CallSite. Undefined
+ * off V8.
  */
-const probe = rawCallSites(1)?.[0];
+export let ownFrame: CallSite | undefined;
 
 /**
- * V8's own CallSite methods, from a frame of the bundle's taken before the
- * page has run. A page's `Error.prepareStackTrace` can hand back anything in
- * place of a frame, and can shadow a real frame's methods, so these are what
- * a frame is asked through - and they throw for anything that isn't one.
+ * Called by every client. The first is created before the page runs, and its
+ * frame is kept. Not taken when the bundle is evaluated, because V8 parses all
+ * of it again for an error built then.
  */
-const callSiteMethod = (name: keyof CallSite) => {
-	try {
-		const method = probe && Object_getPrototypeOf(probe)[name];
-		return typeof method === "function" ? method : undefined;
-	} catch {
-		return undefined;
-	}
-};
-export const CallSite_getScriptHash = callSiteMethod("getScriptHash");
-export const CallSite_getScriptNameOrSourceURL = callSiteMethod(
-	"getScriptNameOrSourceURL"
-);
-export const CallSite_getFunctionName = callSiteMethod("getFunctionName");
-export const CallSite_isEval = callSiteMethod("isEval");
-export const CallSite_isToplevel = callSiteMethod("isToplevel");
+export function takeOwnFrame(): void {
+	ownFrame ??= rawCallSites(1)?.[0];
+}
 
-/** `method` called on `site`, or undefined when `site` is not a V8 CallSite */
-export function siteCall(
-	site: unknown,
-	method: ((...args: never[]) => unknown) | undefined
-): any {
-	if (!method) return undefined;
+/** V8's own `name` called on `site`, or undefined when it is not a CallSite */
+export function siteCall(site: unknown, name: keyof CallSite): any {
+	if (!ownFrame) return undefined;
 	try {
-		return Reflect_apply(method, site, []);
+		return Reflect_apply(ownFrame[name]!, site, []);
 	} catch {
 		return undefined;
 	}
@@ -167,14 +144,10 @@ export function siteCall(
  * one, say) whatever its own method returns - which is what was always asked
  * before the methods were snapshotted. Undefined if that throws.
  */
-export function siteRead(
-	site: any,
-	method: ((...args: never[]) => unknown) | undefined,
-	name: keyof CallSite
-): any {
-	if (method) {
+export function siteRead(site: any, name: keyof CallSite): any {
+	if (ownFrame) {
 		try {
-			return Reflect_apply(method, site, []);
+			return Reflect_apply(ownFrame[name]!, site, []);
 		} catch {
 			// not a CallSite: ask it
 		}
@@ -188,10 +161,21 @@ export function siteRead(
 }
 
 /** Whether an error's stack is what `Error.prepareStackTrace` makes of it. */
-export const prepareStackTraceAvailable: boolean = !!probe;
+export function prepareStackTraceAvailable(): boolean {
+	return !!rawCallSites(1);
+}
 
-export const pstAvailable: boolean = (() => {
-	const hash = siteCall(probe, CallSite_getScriptHash);
-
-	return typeof hash === "string" && hash.length > 0;
-})();
+/**
+ * Whether this engine can do `pst`: `Error.prepareStackTrace` handing back
+ * CallSites, and `getScriptHash` populated on them.
+ *
+ * It measures the bundle's own script, so a deployment that injects scramjet
+ * somewhere a hash is not computed for - CDP evaluation, where the hash comes
+ * back empty - reads as unavailable even though the page's own scripts would
+ * have had one. The defaults select `lazystamp` when this probe fails.
+ *
+ * V8 hashes the whole bundle the first time, and keeps the hash.
+ */
+export function pstAvailable(): boolean {
+	return !!rawCallSites(1)?.[0]?.getScriptHash?.();
+}
