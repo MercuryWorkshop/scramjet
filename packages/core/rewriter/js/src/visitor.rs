@@ -822,11 +822,6 @@ where
 				.add(rewrite!(Span::new(start, start), ScramErr { ident }));
 		}
 
-		if !self.flags.destructure_rewrites {
-			walk::walk_try_statement(self, it);
-			return;
-		}
-
 		if let Some(h) = &it.handler {
 			if let Some(p) = &h.param {
 				let mut restids: Vec<Atom<'data>> = Vec::new();
@@ -884,11 +879,6 @@ where
 		it: &oxc::ast::ast::Function<'data>,
 		flags: oxc::syntax::scope::ScopeFlags,
 	) {
-		if !self.flags.destructure_rewrites {
-			walk::walk_function(self, it, flags);
-			return;
-		}
-
 		let mut restids: Vec<Atom<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		for param in &it.params.items {
@@ -927,12 +917,6 @@ where
 		&mut self,
 		it: &oxc::ast::ast::ArrowFunctionExpression<'data>,
 	) {
-		if !self.flags.destructure_rewrites {
-			self.visit_formal_parameters(&it.params);
-			self.function_body(&it.body, it.expression);
-			return;
-		}
-
 		let mut restids: Vec<Atom<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		for param in &it.params.items {
@@ -961,11 +945,6 @@ where
 
 	#[coverage_checked(ForStatement)]
 	fn visit_for_statement(&mut self, it: &ForStatement<'data>) {
-		if !self.flags.destructure_rewrites {
-			walk::walk_for_statement(self, it);
-			return;
-		}
-
 		let mut restids: Vec<Atom<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		if let Some(i) = &it.init {
@@ -1077,11 +1056,6 @@ where
 
 	#[coverage_checked(VariableDeclaration)]
 	fn visit_variable_declaration(&mut self, it: &oxc::ast::ast::VariableDeclaration<'data>) {
-		if !self.flags.destructure_rewrites {
-			walk::walk_variable_declaration(self, it);
-			return;
-		}
-
 		let mut restids: Vec<Atom<'data>> = Vec::new();
 		let mut location_assigned: bool = false;
 		self.handle_var_declarator(&it, &mut restids, &mut location_assigned);
@@ -1151,36 +1125,32 @@ where
 				self.handle_assignment_target_member(&it.left);
 			}
 			AssignmentTarget::ObjectAssignmentTarget(o) => {
-				if self.flags.destructure_rewrites {
-					let mut restids: Vec<Atom<'data>> = Vec::new();
-					let mut location_assigned: bool = false;
-					self.recurse_object_assignment_target(o, &mut restids, &mut location_assigned);
+				let mut restids: Vec<Atom<'data>> = Vec::new();
+				let mut location_assigned: bool = false;
+				self.recurse_object_assignment_target(o, &mut restids, &mut location_assigned);
 
-					if restids.len() > 0 || location_assigned {
-						self.jschanges.add(rewrite!(
-							it.span,
-							WrapObjectAssignment {
-								restids,
-								location_assigned
-							}
-						));
-					}
+				if restids.len() > 0 || location_assigned {
+					self.jschanges.add(rewrite!(
+						it.span,
+						WrapObjectAssignment {
+							restids,
+							location_assigned
+						}
+					));
 				}
 			}
 			AssignmentTarget::ArrayAssignmentTarget(a) => {
-				if self.flags.destructure_rewrites {
-					let mut restids: Vec<Atom<'data>> = Vec::new();
-					let mut location_assigned: bool = false;
-					self.recurse_array_assignment_target(a, &mut restids, &mut location_assigned);
-					if restids.len() > 0 || location_assigned {
-						self.jschanges.add(rewrite!(
-							it.span,
-							WrapObjectAssignment {
-								restids,
-								location_assigned
-							}
-						));
-					}
+				let mut restids: Vec<Atom<'data>> = Vec::new();
+				let mut location_assigned: bool = false;
+				self.recurse_array_assignment_target(a, &mut restids, &mut location_assigned);
+				if restids.len() > 0 || location_assigned {
+					self.jschanges.add(rewrite!(
+						it.span,
+						WrapObjectAssignment {
+							restids,
+							location_assigned
+						}
+					));
 				}
 			}
 			AssignmentTarget::PrivateFieldExpression(_) => {

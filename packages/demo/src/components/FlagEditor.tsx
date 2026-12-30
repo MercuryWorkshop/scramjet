@@ -29,17 +29,12 @@ if (!Object.hasOwn(incumbencyModes, flagStore.incumbency as string)) {
 
 // Flag descriptions for better UX
 const flagDescriptions: Record<keyof ScramjetFlags, string> = {
-	syncxhr: "Enable synchronous XMLHttpRequest support",
 	disableComputedWrap: "Skip deep js interception for better runtime speed",
 	cleanErrors: "prevent sites from noticing scramjet stack frames",
 	sourcemaps:
 		"prevent sites from noticing javascript transformations (at a performance cost)",
-	destructureRewrites:
-		"enable support for rewriting es6 destructure syntax (currently experimental)",
 	allowInvalidJs:
 		"if invalid javascript is evaluated, pass through unsafely instead of throwing",
-	encapsulateWorkers:
-		"wrap web worker scripts in data urls to prevent scope issues (potentially buggy)",
 	rewriterLogs: "Enable rewriter logging (debug feature)",
 	captureErrors: "Capture and handle JavaScript errors (debug feature)",
 	debugTrampolines: "Show proxied api in stack traces (debug feature)",
