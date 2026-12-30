@@ -5,6 +5,7 @@ import {
 } from "@mercuryworkshop/proxy-transports";
 import {
 	BodyType,
+	CookieSyncEntry,
 	ScramjetFetchHandler,
 	ScramjetFetchParsed,
 	ScramjetFetchRequest,
@@ -22,8 +23,14 @@ import {
 	parseQueryParams,
 	parseRequest,
 } from "./parse";
-import { ScramjetHeaders } from "@/shared";
-import { isDocument, isRedirect, normalizeContentType } from "./util";
+import { isHtmlMimeType, ScramjetHeaders } from "@/shared";
+import {
+	HTML_REWRITTEN_HEADER,
+	isDocument,
+	isDocumentDestination,
+	isRedirect,
+	normalizeContentType,
+} from "./util";
 import { rewriteBody } from "./body";
 import { Tap } from "@/Tap";
 import {
@@ -107,7 +114,7 @@ export async function doHandleFetch(
 	await readyClientHints();
 	let newheaders = rewriteRequestHeaders(request, handler, parsed);
 
-	let responseBody: BodyType;
+	let responseBody: BodyType = null;
 	let response = await doNetworkFetch(handler, request, parsed, newheaders);
 
 	// Only a top-level navigation's `Accept-CH` is kept, and only one fetched
@@ -146,7 +153,7 @@ export async function doHandleFetch(
 	);
 
 	if (isRedirect(response)) {
-		const location = new _URL(responseHeaders.get("location"));
+		const location = new _URL(responseHeaders.get("location")!);
 
 		// the initiator never changes through a redirect chain, and is handed on
 		// as `$io` for the hops where the browser no longer says who it was
@@ -203,12 +210,18 @@ export async function doHandleFetch(
 	}
 
 	if (response.body && !isRedirect(response)) {
+		const htmlRewritten =
+			isDocumentDestination(parsed.destination) &&
+			isHtmlMimeType(response.headers.get("content-type") ?? "");
 		responseBody = await rewriteBody(handler, request, parsed, response);
 
 		// After rewriting HTML, the body is a JS string which will be encoded as
 		// UTF-8 by the Response constructor. Normalize the Content-Type charset so
 		// the browser doesn't try to decode UTF-8 bytes with the original encoding.
 		normalizeContentType(parsed, responseHeaders);
+		if (htmlRewritten) {
+			responseHeaders.set(HTML_REWRITTEN_HEADER, "1");
+		}
 	}
 
 	const respcontext: typeof handler.hooks.fetch.response.context = {
@@ -253,6 +266,7 @@ export async function doNetworkFetch(
 	};
 	await Tap.dispatch(handler.hooks.fetch.request, reqcontext, reqprops);
 	let earlyResponse: BareResponse;
+	let dropHeadBody = false;
 
 	if (reqprops.earlyResponse) {
 		const resp = reqprops.earlyResponse;
@@ -263,8 +277,29 @@ export async function doNetworkFetch(
 			// it's a native response, convert it
 			earlyResponse = BareResponse.fromNativeResponse(resp);
 		}
+	} else if (request.method.toUpperCase() === "HEAD") {
+		dropHeadBody = true;
+		earlyResponse = await handler.client.fetch(reqprops.url, {
+			...reqprops.init,
+			method: "GET",
+		});
 	} else {
 		earlyResponse = await handler.client.fetch(reqprops.url, reqprops.init);
+	}
+
+	if (dropHeadBody && earlyResponse.body) {
+		try {
+			await earlyResponse.body.cancel();
+		} catch {}
+		const empty = new BareResponse(null, {
+			status: earlyResponse.status,
+			statusText: earlyResponse.statusText,
+			headers: earlyResponse.headers,
+		});
+		empty.url = earlyResponse.url;
+		empty.rawHeaders = earlyResponse.rawHeaders;
+		empty.redirected = earlyResponse.redirected;
+		earlyResponse = empty;
 	}
 
 	const prerespcontext: typeof handler.hooks.fetch.preresponse.context = {
@@ -308,7 +343,11 @@ async function handleBlobOrDataUrlFetch(
 		);
 	}
 
-	let body: BodyType;
+	let body: BodyType = null;
+	const htmlRewritten =
+		!!response.body &&
+		isDocumentDestination(parsed.destination) &&
+		isHtmlMimeType(response.headers.get("content-type") ?? "");
 	if (response.body) {
 		body = await rewriteBody(
 			handler,
@@ -318,12 +357,16 @@ async function handleBlobOrDataUrlFetch(
 		);
 	}
 	const headers = ScramjetHeaders.fromRawHeaders(response.rawHeaders);
+	headers.delete(HTML_REWRITTEN_HEADER);
 	// carried before the normalisation and the isolation headers below, so the
 	// page reads back what the blob or data URL actually declared
 	attachCarriedHeaders(headers, response.rawHeaders);
 
 	// blob urls actually *can* set charsets, so we need to normalize them if it goes down the html path
 	normalizeContentType(parsed, headers);
+	if (htmlRewritten) {
+		headers.set(HTML_REWRITTEN_HEADER, "1");
+	}
 	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
 
 	if (handler.crossOriginIsolated) {
@@ -347,7 +390,7 @@ async function handleCookies(
 	parsed: ScramjetFetchParsed,
 	rawHeaders: RawHeaders
 ) {
-	const cookies = [];
+	const cookies: CookieSyncEntry[] = [];
 
 	for (const [key, value] of rawHeaders) {
 		if (key.toLowerCase() !== "set-cookie") continue;

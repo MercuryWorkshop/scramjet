@@ -4,6 +4,22 @@ import { ScramjetFetchParsed } from ".";
 import { _Set, _URL } from "@/shared/snapshot";
 import { MAX_REFERRER_LENGTH } from "@rewriters/url";
 
+export const HTML_REWRITTEN_HEADER = "x-scramjet-html-rewritten";
+
+const DOCUMENT_DESTINATIONS = new _Set<RequestDestination>([
+	"document",
+	"iframe",
+	"frame",
+	"object",
+	"embed",
+]);
+
+export function isDocumentDestination(
+	destination: RequestDestination
+): boolean {
+	return DOCUMENT_DESTINATIONS.has(destination);
+}
+
 export function normalizeContentType(
 	parsed: ScramjetFetchParsed,
 	headers: ScramjetHeaders
@@ -22,7 +38,7 @@ export function isRedirect(response: BareResponse) {
 }
 
 export function isDocument(parsed: ScramjetFetchParsed) {
-	return parsed.destination === "document" || parsed.destination === "iframe";
+	return isDocumentDestination(parsed.destination);
 }
 
 const REFERRER_POLICIES = new _Set([

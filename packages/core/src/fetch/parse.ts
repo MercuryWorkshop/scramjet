@@ -11,6 +11,7 @@ import {
 	ScramjetFetchParsed,
 	ScramjetFetchRequest,
 } from ".";
+import { isDocumentDestination } from "./util";
 
 export const QP = {
 	referrerPolicy: "$rfp",
@@ -177,7 +178,7 @@ export function parseRequest(
 			: undefined;
 
 	const fetchMode = ["cors", "no-cors", "same-origin", "navigate"].includes(
-		params.mode
+		params.mode ?? ""
 	)
 		? (params.mode as RequestMode)
 		: undefined;
@@ -190,10 +191,9 @@ export function parseRequest(
 		base: url,
 		// a document is loaded at the URL it was requested with, so that is
 		// the real URL a link back into it has to match
-		rawUrl:
-			destination === "document" || destination === "iframe"
-				? request.rawUrl.href
-				: undefined,
+		rawUrl: isDocumentDestination(destination)
+			? request.rawUrl.href
+			: undefined,
 		topFrameName: params.topFrame,
 		parentFrameName: params.parentFrame,
 		initiatorOrigin: subresourceInitiator(

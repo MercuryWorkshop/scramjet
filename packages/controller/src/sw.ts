@@ -60,7 +60,10 @@ class ControllerReference {
 					// so any already-loaded clients can update their jars, but don't wait.
 					const isNavigation =
 						options?.destination === "document" ||
-						options?.destination === "iframe";
+						options?.destination === "iframe" ||
+						options?.destination === "frame" ||
+						options?.destination === "object" ||
+						options?.destination === "embed";
 
 					for (const client of clients) {
 						const id = makeId();
@@ -361,7 +364,8 @@ export async function route(event: FetchEvent): Promise<Response> {
 				cache: event.request.cache,
 				forceCrossOriginIsolated: false,
 				initialHeaders: rawheaders,
-				rawClientUrl: client ? client.url : undefined,
+				rawClientUrl:
+					client && client.url.startsWith(tab.prefix) ? client.url : undefined,
 				clientId: event.clientId || event.resultingClientId,
 			},
 			requestBody instanceof ReadableStream ||

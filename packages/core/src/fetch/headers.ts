@@ -46,6 +46,7 @@ const SEC_HEADERS = new _Set([
 	"document-isolation-policy",
 	"content-security-policy",
 	"content-security-policy-report-only",
+	"x-scramjet-html-rewritten",
 	"expect-ct",
 	"feature-policy",
 	// the proxy blanks every `integrity` it passes to the browser, so under a

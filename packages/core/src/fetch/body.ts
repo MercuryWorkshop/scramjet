@@ -41,6 +41,9 @@ export async function rewriteBody(
 ): Promise<BodyType> {
 	switch (parsed.destination) {
 		case "iframe":
+		case "frame":
+		case "object":
+		case "embed":
 		case "document":
 			if (
 				isHtmlMimeType(response.headers.get("content-type") ?? "") &&
