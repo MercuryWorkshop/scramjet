@@ -6,7 +6,6 @@ import {
 	String_startsWith,
 	String_substring,
 	String_toLowerCase,
-	drain,
 } from "@/shared/snapshot";
 import { carriedHeaderName, uncarriedHeaderName } from "@/shared/headers";
 import { ScramjetClient } from "@client/client";
@@ -74,7 +73,7 @@ export default function (client: ScramjetClient) {
 			const restored: { name: string; line: string }[] = [];
 			const lines = String_split(raw, "\r\n");
 
-			for (const line of drain(lines)) {
+			for (const line of lines) {
 				const colon = String_indexOf(line, ":");
 				if (colon === -1) continue;
 

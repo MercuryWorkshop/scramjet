@@ -56,7 +56,6 @@ import {
 	TypeError,
 	Error,
 	Array_includes,
-	drain,
 } from "@/shared/snapshot";
 import type { AnyFunction } from "@/types";
 
@@ -1203,7 +1202,7 @@ function compileIDLUnion(box: IDLBrandChecker, inner: string): IDLCoerce {
 	let sequence: IDLCoerce | undefined;
 	let record: IDLCoerce | undefined;
 
-	for (const member of drain(members)) {
+	for (const member of members) {
 		const raw = member.trim();
 		const name = stripIDLExtendedAttributes(raw);
 
@@ -1249,8 +1248,8 @@ function compileIDLUnion(box: IDLBrandChecker, inner: string): IDLCoerce {
 
 		return (value) => {
 			if (idlIsObject(value)) {
-				for (let i = 0; i < interfaces.length; i++) {
-					if (box.instanceof(value, interfaces[i])) return value;
+				for (const iface of interfaces) {
+					if (box.instanceof(value, iface)) return value;
 				}
 				if (item) {
 					const method = (value as any)[Symbol_iterator];
@@ -1271,8 +1270,8 @@ function compileIDLUnion(box: IDLBrandChecker, inner: string): IDLCoerce {
 	const stringify = fallback;
 
 	return (value) => {
-		for (let i = 0; i < interfaces.length; i++) {
-			if (box.instanceof(value, interfaces[i])) return value;
+		for (const iface of interfaces) {
+			if (box.instanceof(value, iface)) return value;
 		}
 
 		return stringify(value);
@@ -1587,17 +1586,17 @@ function coerceIDLRecord(
 		// converting it again finds the entries and nothing of the page's
 		const out: Record<string, unknown> = Object_create(null);
 
-		for (let i = 0; i < keys.length; i++) {
+		for (const name of keys) {
 			// https://webidl.spec.whatwg.org/#es-record
-			const desc = Object_getOwnPropertyDescriptor(value, keys[i]);
+			const desc = Object_getOwnPropertyDescriptor(value, name);
 			if (!desc?.enumerable) continue;
 			// Convert the key before reading and converting its value.
-			const typedKey = key(keys[i]) as string;
+			const typedKey = key(name) as string;
 			// CreateDataProperty preserves __proto__ and bypasses inherited setters.
 			// https://webidl.spec.whatwg.org/#es-record
 			const descriptor = {
 				__proto__: null,
-				value: item((value as any)[keys[i]]),
+				value: item((value as any)[name]),
 				writable: true,
 				enumerable: true,
 				configurable: true,
@@ -1827,8 +1826,8 @@ export function idlEnum<T extends string>(
 	name: string
 ): T {
 	const s = idlDOMString(value);
-	for (let i = 0; i < values.length; i++) {
-		if (values[i] === s) return values[i];
+	for (const candidate of values) {
+		if (candidate === s) return candidate;
 	}
 
 	throw new TypeError(
@@ -2005,11 +2004,11 @@ function compileDictionaryReader(
 ): (value: unknown) => Record<string, unknown> {
 	const keys = sortedIDLMemberNames(inherited);
 	const own = sortedIDLMemberNames(members);
-	for (const key of drain(own)) keys[keys.length] = key;
+	for (const key of own) keys[keys.length] = key;
 	const all: Record<string, IDLMember> = { ...inherited, ...members };
 
 	const compiled: CompiledMember[] = [];
-	for (const key of drain(keys)) {
+	for (const key of keys) {
 		const member = all[key];
 		if (typeof member === "function") {
 			compiled[compiled.length] = {
@@ -2080,8 +2079,7 @@ function compileDictionaryReader(
 		const dict = idlDictionary(value, name);
 		const out: Record<string, unknown> = Object_create(null);
 
-		for (let i = 0; i < compiled.length; i++) {
-			const member = compiled[i];
+		for (const member of compiled) {
 			// read once, into a local, in sorted order - the whole point
 			const raw = dict[member.key];
 

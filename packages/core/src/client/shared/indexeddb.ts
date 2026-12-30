@@ -4,7 +4,6 @@ import {
 	String_indexOf,
 	String_startsWith,
 	String_substring,
-	drain,
 } from "@/shared/snapshot";
 
 export const enabled = (_client: ScramjetClient, self: Self) =>
@@ -68,7 +67,7 @@ export default function (client: ScramjetClient) {
 			const prefix = `${client.scopeOrigin}@`;
 			const visible: IDBDatabaseInfo[] = [];
 
-			for (const database of drain(all)) {
+			for (const database of all) {
 				const name = database.name;
 				// a database with no name is not one of ours and cannot be
 				// attributed to this origin

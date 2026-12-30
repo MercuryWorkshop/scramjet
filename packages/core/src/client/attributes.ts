@@ -51,7 +51,6 @@ import {
 	String_slice,
 	Object_keys,
 	Object_create,
-	drain,
 } from "@/shared/snapshot";
 
 /**
@@ -198,16 +197,15 @@ let mirrorable: Record<string, true> | undefined;
 function mayBeMirrored(qualifiedName: string): boolean {
 	if (!mirrorable) {
 		const names: Record<string, true> = Object_create(null);
-		for (let i = 0; i < htmlRules.length; i++) {
-			const keys = Object_keys(htmlRules[i]);
-			for (let j = 0; j < keys.length; j++) {
-				const key = String_toLowerCase(keys[j]);
+		for (const rule of htmlRules) {
+			const keys = Object_keys(rule);
+			for (const attribute of keys) {
+				const key = String_toLowerCase(attribute);
 				const colon = String_indexOf(key, ":");
 				names[colon === -1 ? key : String_slice(key, colon + 1)] = true;
 			}
 		}
-		for (let i = 0; i < eventAttributes.length; i++)
-			names[eventAttributes[i]] = true;
+		for (const name of eventAttributes) names[name] = true;
 		mirrorable = names;
 	}
 	const colon = String_indexOf(qualifiedName, ":");
@@ -331,8 +329,7 @@ export class AttributeLayer {
 		const name = String_toLowerCase(qualifiedName);
 		const tag = this.localName(element);
 
-		for (let i = 0; i < htmlRules.length; i++) {
-			const rule = htmlRules[i];
+		for (const rule of htmlRules) {
 			const selector = rule[name];
 			if (!selector) continue;
 			// `fn` is a key of the rule object like any other; an attribute
@@ -407,8 +404,7 @@ export class AttributeLayer {
 			}
 		}
 
-		for (let i = 0; i < REWRITTEN_BY.length; i++) {
-			const row = REWRITTEN_BY[i];
+		for (const row of REWRITTEN_BY) {
 			if (row.by !== qualifiedName || row.tag !== this.localName(element))
 				continue;
 			const { name } = row;
@@ -635,7 +631,7 @@ export class AttributeLayer {
 		).getAttributeNames();
 
 		let internal = false;
-		for (const name of drain(all)) {
+		for (const name of all) {
 			if (isInternalAttribute(name)) {
 				internal = true;
 				break;
@@ -644,7 +640,7 @@ export class AttributeLayer {
 		if (!internal) return all;
 
 		const out: string[] = [];
-		for (const name of drain(all)) {
+		for (const name of all) {
 			const mirrored = mirroredAttributeName(name);
 
 			// an ordinary attribute, in its own position

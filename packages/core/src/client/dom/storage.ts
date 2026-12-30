@@ -13,7 +13,6 @@ import {
 	String_substring,
 	_Set,
 	_WeakMap,
-	drain,
 } from "@/shared/snapshot";
 
 export const enabled = (_client: ScramjetClient, self: Self) =>
@@ -58,7 +57,7 @@ export default function (client: ScramjetClient, self: Self) {
 		const all = Object_keys(area);
 		const mine: string[] = [];
 
-		for (const key of drain(all)) {
+		for (const key of all) {
 			if (String_startsWith(key, scope)) mine[mine.length] = key;
 		}
 
@@ -140,7 +139,7 @@ export default function (client: ScramjetClient, self: Self) {
 
 			// this site's entries only, never the whole area. `Object_keys`
 			// snapshots, so removing while iterating is safe
-			for (const key of drain(scopedKeys(area))) {
+			for (const key of scopedKeys(area)) {
 				nArea.removeItem(key);
 			}
 		}
@@ -161,7 +160,7 @@ export default function (client: ScramjetClient, self: Self) {
 		proto = Object_getPrototypeOf(proto)
 	) {
 		const keys = Reflect_ownKeys(proto);
-		for (const key of drain(keys)) {
+		for (const key of keys) {
 			if (typeof key === "string") memberNames.add(key as string);
 		}
 	}
@@ -222,7 +221,7 @@ export default function (client: ScramjetClient, self: Self) {
 			const keys: string[] = [];
 			const own = Reflect_ownKeys(target);
 
-			for (const key of drain(own)) {
+			for (const key of own) {
 				if (typeof key !== "string" || !String_startsWith(key, scope)) continue;
 				keys[keys.length] = String_substring(key, scope.length);
 			}

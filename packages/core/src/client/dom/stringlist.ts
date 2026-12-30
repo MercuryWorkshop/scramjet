@@ -28,7 +28,6 @@ import {
 	Reflect_has,
 	Reflect_ownKeys,
 	String,
-	drain,
 } from "@/shared/snapshot";
 
 /**
@@ -72,7 +71,7 @@ export function wrapStringList(
 			for (let i = 0; i < strings.length; i++) keys[keys.length] = String(i);
 			// expandos, minus the native's indices, which are the proxy's frames
 			const own = Reflect_ownKeys(target);
-			for (const key of drain(own)) {
+			for (const key of own) {
 				if (indexOf(key) === -1) keys[keys.length] = key;
 			}
 
@@ -140,7 +139,7 @@ export default function (client: ScramjetClient, _self: Self) {
 			const strings = contents.get(this);
 			if (!strings) return super.contains(string);
 
-			for (const candidate of drain(strings)) {
+			for (const candidate of strings) {
 				if (candidate === string) return true;
 			}
 

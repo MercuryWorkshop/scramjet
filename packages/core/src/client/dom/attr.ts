@@ -37,7 +37,6 @@ import {
 	String,
 	Symbol_iterator,
 	_Map,
-	drain,
 } from "@/shared/snapshot";
 
 /**
@@ -137,7 +136,7 @@ export default function (client: ScramjetClient, _self: Self) {
 							return;
 						}
 						const nodes = attrs.nodes(owner);
-						for (const node of drain(nodes)) yield node;
+						for (const node of nodes) yield node;
 					};
 				}
 
@@ -177,7 +176,7 @@ export default function (client: ScramjetClient, _self: Self) {
 					keys[keys.length] = String(i);
 					seen.set(String(i), true);
 				}
-				for (const name of drain(names)) {
+				for (const name of names) {
 					if (seen.get(name)) continue;
 					seen.set(name, true);
 					keys[keys.length] = name;
@@ -187,7 +186,7 @@ export default function (client: ScramjetClient, _self: Self) {
 				// exists and is left out of `ownKeys` is a proxy invariant
 				// violation waiting to happen
 				const own = Reflect_ownKeys(target);
-				for (const key of drain(own)) {
+				for (const key of own) {
 					if (typeof key !== "string") {
 						keys[keys.length] = key;
 						continue;

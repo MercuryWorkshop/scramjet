@@ -3,7 +3,6 @@ import {
 	String,
 	String_endsWith,
 	String_startsWith,
-	drain,
 } from "@/shared/snapshot";
 import { Arguments, Returns, Type } from "@client/webidl";
 
@@ -42,7 +41,7 @@ export default function (client: ScramjetClient) {
 
 		const name = visibleName(nativeName(entry));
 		const masked = client.config.maskedfiles;
-		for (const file of drain(masked)) {
+		for (const file of masked) {
 			if (String_endsWith(name, file)) return true;
 		}
 
@@ -51,8 +50,8 @@ export default function (client: ScramjetClient) {
 
 	const visible = (entries: PerformanceEntry[]): PerformanceEntry[] => {
 		const out: PerformanceEntry[] = [];
-		for (let i = 0; i < entries.length; i++) {
-			if (!isMasked(entries[i])) out[out.length] = entries[i];
+		for (const entry of entries) {
+			if (!isMasked(entry)) out[out.length] = entry;
 		}
 
 		return out;
@@ -69,8 +68,7 @@ export default function (client: ScramjetClient) {
 		name: string
 	): PerformanceEntry[] => {
 		const out: PerformanceEntry[] = [];
-		for (let i = 0; i < candidates.length; i++) {
-			const entry = candidates[i];
+		for (const entry of candidates) {
 			if (isMasked(entry)) continue;
 			if (visibleName(nativeName(entry)) === name) out[out.length] = entry;
 		}

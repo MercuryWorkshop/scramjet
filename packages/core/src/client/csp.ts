@@ -7,7 +7,6 @@ import {
 	String_replace,
 	String_split,
 	String_toLowerCase,
-	drain,
 } from "@/shared/snapshot";
 
 type Policy = Map<string, string[]>;
@@ -15,7 +14,7 @@ export type CspState = { policies: Policy[]; flush: () => void };
 
 function parse(value: string): Policy {
 	const policy: Policy = new Map();
-	for (const directive of drain(String_split(value, ";"))) {
+	for (const directive of String_split(value, ";")) {
 		const parts = String_split(
 			String_replace(directive, /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, ""),
 			/[\t\n\f\r ]+/
@@ -33,7 +32,7 @@ export function policySandboxesOrigin(
 	header: string | null | undefined
 ): boolean {
 	const policies: string[] = String_split(header ?? "", ",");
-	for (const policy of drain(policies)) {
+	for (const policy of policies) {
 		const tokens = parse(policy).get("sandbox");
 		if (tokens && sandboxesOrigin(Array_join(tokens, " "))) return true;
 	}
@@ -135,7 +134,7 @@ export function assertEvalAllowed(client: ScramjetClient): void {
 	const trustedRequired = policies.some((policy) =>
 		policy.get("require-trusted-types-for")?.includes("'script'")
 	);
-	for (const policy of drain(policies)) {
+	for (const policy of policies) {
 		const sources = policy.get("script-src") ?? policy.get("default-src");
 		if (
 			trustedRequired &&

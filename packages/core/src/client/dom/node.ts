@@ -17,7 +17,6 @@ import {
 	String_substring,
 	String_toLowerCase,
 	Reflect_apply,
-	drain,
 } from "@/shared/snapshot";
 
 /** Node types, as `Node.prototype.nodeType` reports them. */
@@ -259,13 +258,13 @@ export default function (client: ScramjetClient, _self: Self) {
 			// back into the rewritten whole
 			const self = this as Node;
 			const affected = rawTextInclusiveDescendants(self);
-			for (const node of drain(affected)) {
+			for (const node of affected) {
 				text.normalizeChildren(node);
 			}
 
 			super.normalize();
 
-			for (const node of drain(affected)) text.sync(node);
+			for (const node of affected) text.sync(node);
 		}
 	});
 

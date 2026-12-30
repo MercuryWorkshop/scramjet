@@ -217,8 +217,7 @@ export class CookieJar {
 		const parsed: Record<string, Cookie> = JSON_parse(cookies);
 		this.clear();
 		const ids = Object_keys(parsed);
-		for (let i = 0; i < ids.length; i++) {
-			const id = ids[i];
+		for (const id of ids) {
 			const c = parsed[id];
 			if (typeof c.expires === "string") {
 				const t = _Date.parse(c.expires as unknown as string);
@@ -239,9 +238,9 @@ export class CookieJar {
 	private idsSince(since: number): string[] {
 		const ids = Object_keys(this.cookies);
 		const matching: string[] = [];
-		for (let i = 0; i < ids.length; i++) {
-			if ((this.cookies[ids[i]].created ?? 0) >= since)
-				matching[matching.length] = ids[i];
+		for (const id of ids) {
+			if ((this.cookies[id].created ?? 0) >= since)
+				matching[matching.length] = id;
 		}
 		return matching;
 	}
@@ -254,7 +253,7 @@ export class CookieJar {
 	/** Remove the cookies created at or after `since`; 0 is all of them. */
 	clearSince(since: number) {
 		const ids = this.idsSince(since);
-		for (let i = 0; i < ids.length; i++) this.apply(ids[i], null);
+		for (const id of ids) this.apply(id, null);
 		this.onchange?.({ clearedSince: since });
 	}
 

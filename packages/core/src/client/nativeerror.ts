@@ -82,8 +82,8 @@ export function isOwnScript(
 	if (url === SCRAMJET_SCRIPT_URL) return true;
 	if (!maskedfiles) return false;
 
-	for (let i = 0; i < maskedfiles.length; i++) {
-		if (String_endsWith(url, maskedfiles[i])) return true;
+	for (const file of maskedfiles) {
+		if (String_endsWith(url, file)) return true;
 	}
 
 	return false;

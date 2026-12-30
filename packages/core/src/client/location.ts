@@ -9,7 +9,6 @@ import {
 	_URL,
 	Object_defineProperty,
 	Object_getOwnPropertyDescriptor,
-	drain,
 } from "@/shared/snapshot";
 
 /**
@@ -55,7 +54,7 @@ export function createLocationProxy(client: ScramjetClient, self: GlobalThis) {
 		"port",
 		"search",
 	];
-	for (const prop of drain(urlprops)) {
+	for (const prop of urlprops) {
 		const native = Object_getOwnPropertyDescriptor(descriptorSource, prop);
 		if (!native) continue;
 

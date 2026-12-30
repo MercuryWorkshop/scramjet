@@ -18,7 +18,6 @@ import {
 	String_substring,
 	_Map,
 	_WeakMap,
-	drain,
 	Array_includes,
 } from "@/shared/snapshot";
 
@@ -568,12 +567,12 @@ export default function (client: ScramjetClient, self: Self) {
 		);
 	};
 
-	for (const iface of drain(standInInterfaces)) {
+	for (const iface of standInInterfaces) {
 		const ctor = self[iface];
 		if (typeof ctor !== "function") continue;
 
 		const proto = ctor.prototype;
-		for (const key of drain(Object_getOwnPropertyNames(proto))) {
+		for (const key of Object_getOwnPropertyNames(proto)) {
 			if (key === "constructor") continue;
 
 			// not `Event.prototype`'s getters: every event on the page reads
@@ -661,7 +660,7 @@ export default function (client: ScramjetClient, self: Self) {
 	const ontargets = (): object[] => {
 		const found: object[] = [self.self];
 
-		for (const name of drain(Object_getOwnPropertyNames(self))) {
+		for (const name of Object_getOwnPropertyNames(self)) {
 			if (Array_includes(synthetic, name)) continue;
 
 			const descriptor = Object_getOwnPropertyDescriptor(self, name);
@@ -676,8 +675,8 @@ export default function (client: ScramjetClient, self: Self) {
 
 	const handlertypes = Object_keys(handlers);
 
-	for (const target of drain(ontargets())) {
-		for (const type of drain(handlertypes)) {
+	for (const target of ontargets()) {
+		for (const type of handlertypes) {
 			const key = "on" + type;
 
 			const descriptor = Object_getOwnPropertyDescriptor(target, key);

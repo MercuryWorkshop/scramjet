@@ -3,7 +3,6 @@ import {
 	Array_map,
 	Object_create,
 	Promise_all,
-	drain,
 } from "@/shared/snapshot";
 
 type Description = {
@@ -54,9 +53,9 @@ function mergeTapOrder(plugin: Plugin, order?: TapOrder): TapOrder {
  * before the ones it names in `before`.
  *
  * Dispatch happens in the page realm - every navigation and `pushState` goes
- * through here - so this sticks to `drain` and indexed writes: `for...of`,
- * spread and the `Array.prototype` methods all reach intrinsics the page can
- * replace, and with them which hooks run, in what order.
+ * through here - so this sticks to loops and indexed writes: spread and the
+ * `Array.prototype` methods reach intrinsics the page can replace, and with
+ * them which hooks run, in what order.
  */
 function sortCallbacks<T extends Description>(
 	callbacks: CallbackInfo<T>[]
@@ -66,21 +65,21 @@ function sortCallbacks<T extends Description>(
 		const list = (afters[plugin] ??= []);
 		if (!Array_includes(list, after)) list[list.length] = after;
 	};
-	for (const callback of drain(callbacks)) {
+	for (const callback of callbacks) {
 		if (callback.order.before) {
-			for (const before of drain(callback.order.before)) {
+			for (const before of callback.order.before) {
 				addAfter(before, callback.plugin.name);
 			}
 		}
 		if (callback.order.after) {
-			for (const after of drain(callback.order.after)) {
+			for (const after of callback.order.after) {
 				addAfter(callback.plugin.name, after);
 			}
 		}
 	}
 
 	const byName = (name: string) => {
-		for (const callback of drain(callbacks)) {
+		for (const callback of callbacks) {
 			if (callback.plugin.name === name) return callback;
 		}
 
@@ -94,7 +93,7 @@ function sortCallbacks<T extends Description>(
 		const name = callback.plugin.name;
 		if (afters[name]) {
 			visiting[visiting.length] = name;
-			for (const after of drain(afters[name])) {
+			for (const after of afters[name]) {
 				if (Array_includes(visiting, after)) {
 					throw `Circular dependency detected: ${name} -> ${after}. Using append order.`;
 				}
@@ -107,7 +106,7 @@ function sortCallbacks<T extends Description>(
 	}
 
 	try {
-		for (const callback of drain(callbacks)) {
+		for (const callback of callbacks) {
 			recurse(callback);
 		}
 		return sorted;

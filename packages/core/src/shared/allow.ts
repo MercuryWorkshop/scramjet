@@ -1,10 +1,4 @@
-import {
-	_RegExp,
-	_URL,
-	drain,
-	String_split,
-	String_toLowerCase,
-} from "./snapshot";
+import { _RegExp, _URL, String_split, String_toLowerCase } from "./snapshot";
 import { sandboxesOrigin } from "./sandbox";
 import type { URLMeta } from "@rewriters/url";
 
@@ -62,7 +56,7 @@ export function rewriteAllow(
 	const directives: string[] = String_split(value, ";");
 	let rewritten = "";
 
-	for (const directive of drain(directives)) {
+	for (const directive of directives) {
 		let feature = "";
 		// no allowlist is `'src'`, and what is not an origin matches nothing
 		let empty = true;
@@ -72,7 +66,7 @@ export function rewriteAllow(
 			directive,
 			new _RegExp("[\\t\\n\\f\\r ]+")
 		);
-		for (const token of drain(tokens)) {
+		for (const token of tokens) {
 			if (token === "") continue;
 			if (feature === "") {
 				feature = token;

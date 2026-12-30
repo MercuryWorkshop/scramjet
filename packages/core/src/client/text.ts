@@ -294,7 +294,7 @@ export class TextLayer {
 	source(element: Element): string {
 		const children = this.textChildren(element);
 		let out = "";
-		for (let i = 0; i < children.length; i++) out += this.data(children[i]);
+		for (const child of children) out += this.data(child);
 
 		return out;
 	}
@@ -323,11 +323,11 @@ export class TextLayer {
 
 		if (!rewrite) {
 			// not rewritten: the document holds what the page wrote, node for node
-			for (let i = 0; i < children.length; i++) {
-				const text = this.data(children[i]);
-				this.sources.delete(children[i]);
-				if (this.rawData(children[i]) !== text) {
-					this.writeData(children[i], text);
+			for (const child of children) {
+				const text = this.data(child);
+				this.sources.delete(child);
+				if (this.rawData(child) !== text) {
+					this.writeData(child, text);
 				}
 			}
 			this.recordSource(element, "");
@@ -343,7 +343,7 @@ export class TextLayer {
 		}
 
 		let text = "";
-		for (let i = 0; i < children.length; i++) text += this.data(children[i]);
+		for (const child of children) text += this.data(child);
 
 		const rewritten = rewrite(text);
 
@@ -738,9 +738,9 @@ export class TextLayer {
 		if (this.kind(element) === null) return;
 
 		const children = this.textChildren(element);
-		for (let i = 0; i < children.length; i++) {
-			if (!this.sources.has(children[i])) {
-				this.sources.set(children[i], this.data(children[i]));
+		for (const child of children) {
+			if (!this.sources.has(child)) {
+				this.sources.set(child, this.data(child));
 			}
 		}
 	}
@@ -839,16 +839,14 @@ export class TextLayer {
 			this.adopt(target);
 		}
 
-		for (let i = 0; i < nodes.length; i++) {
-			const inserted = nodes[i];
+		for (const inserted of nodes) {
 			// a string, or an object that is not a node at all - the IDL union
 			// already turned one of those into a string, and reading `nodeType`
 			// off it would throw where the native would have stringified it
 			if (!this.isNode(inserted)) continue;
 
 			const moving = this.textNodesOf(inserted as Node);
-			for (let j = 0; j < moving.length; j++) {
-				const node = moving[j];
+			for (const node of moving) {
 				const from = this.parent(node);
 				if (from && this.kind(from) !== null) {
 					// its siblings are about to lose it, and the record is the only
@@ -878,9 +876,9 @@ export class TextLayer {
 
 		return {
 			done: () => {
-				for (let i = 0; i < restoring.length; i++) this.restore(restoring[i]);
-				for (let i = 0; i < resync.length; i++) {
-					if (resync[i] !== target) this.sync(resync[i]);
+				for (const node of restoring) this.restore(node);
+				for (const element of resync) {
+					if (element !== target) this.sync(element);
 				}
 				// only a script or a style has anything to re-derive; a plain
 				// parent holds what the page wrote, which is what the restores
@@ -891,8 +889,7 @@ export class TextLayer {
 				}
 			},
 			undo: () => {
-				for (let i = 0; i < blanked.length; i++) {
-					const { node, raw, had, record } = blanked[i];
+				for (const { node, raw, had, record } of blanked) {
 					if (had) this.sources.set(node, record!);
 					else this.sources.delete(node);
 					this.writeData(node, raw);

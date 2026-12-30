@@ -49,8 +49,8 @@ function isValidImportMap(map: unknown): map is Record<string, any> {
 	if (map.scopes !== undefined) {
 		if (!isMap(map.scopes)) return false;
 		const prefixes = Object_keys(map.scopes);
-		for (let i = 0; i < prefixes.length; i++) {
-			if (!isMap(map.scopes[prefixes[i]])) return false;
+		for (const prefix of prefixes) {
+			if (!isMap(map.scopes[prefix])) return false;
 		}
 	}
 
@@ -149,8 +149,7 @@ function rewriteSpecifierMap(
 ): SpecifierMap {
 	const out: SpecifierMap = {};
 	const keys = Object_keys(map);
-	for (let i = 0; i < keys.length; i++) {
-		const key = keys[i];
+	for (const key of keys) {
 		const form: URLForm = String_endsWith(key, "/") ? "prefix" : "exact";
 		const address = map[key];
 		const rewrittenKey =
@@ -197,8 +196,7 @@ export function rewriteImportMap(
 	if (map.scopes !== undefined) {
 		const scopes: Record<string, unknown> = {};
 		const prefixes = Object_keys(map.scopes);
-		for (let i = 0; i < prefixes.length; i++) {
-			const prefix = prefixes[i];
+		for (const prefix of prefixes) {
 			const key = isOriginRootScope(prefix, meta)
 				? // every module the page's own origin serves is under it. A
 					// proxied URL is encoded whole, so no prefix of the site's
@@ -289,19 +287,19 @@ function normalizeSpecifierMap(
 	into: NormalizedSpecifierMap
 ) {
 	const keys = Object_keys(map);
-	for (let i = 0; i < keys.length; i++) {
-		if (keys[i] === "") continue;
-		const asURL = urlLike(keys[i], base);
-		const key = asURL ? asURL.href : keys[i];
+	for (const name of keys) {
+		if (name === "") continue;
+		const asURL = urlLike(name, base);
+		const key = asURL ? asURL.href : name;
 		// merged in registration order, and a later map cannot override an
 		// entry an earlier one already has
 		let seen = false;
-		for (let j = 0; j < into.length; j++) {
-			if (into[j].key === key) seen = true;
+		for (const entry of into) {
+			if (entry.key === key) seen = true;
 		}
 		if (seen) continue;
 
-		const value = map[keys[i]];
+		const value = map[name];
 		let address = typeof value === "string" ? urlLike(value, base) : null;
 		if (
 			address &&
@@ -327,10 +325,10 @@ export function parseImportMaps(
 ): ImportMapState {
 	const state: ImportMapState = { imports: [], scopes: [] };
 
-	for (let i = 0; i < sources.length; i++) {
+	for (const source of sources) {
 		let map: any;
 		try {
-			map = JSON_parse(sources[i]);
+			map = JSON_parse(source);
 		} catch {
 			continue;
 		}
@@ -342,19 +340,19 @@ export function parseImportMaps(
 
 		if (map.scopes !== undefined) {
 			const prefixes = Object_keys(map.scopes);
-			for (let j = 0; j < prefixes.length; j++) {
+			for (const prefix of prefixes) {
 				let prefixURL: _URL;
 				try {
-					prefixURL = new _URL(prefixes[j], base);
+					prefixURL = new _URL(prefix, base);
 				} catch {
 					continue;
 				}
-				const specifiers = map.scopes[prefixes[j]];
+				const specifiers = map.scopes[prefix];
 
 				let scope: NormalizedSpecifierMap | null = null;
-				for (let k = 0; k < state.scopes.length; k++) {
-					if (state.scopes[k].prefix === prefixURL.href) {
-						scope = state.scopes[k].map;
+				for (const existing of state.scopes) {
+					if (existing.prefix === prefixURL.href) {
+						scope = existing.map;
 					}
 				}
 				if (!scope) {
@@ -379,8 +377,7 @@ function matchSpecifierMap(
 	asURL: _URL | null,
 	map: NormalizedSpecifierMap
 ): ModuleResolution | null {
-	for (let i = 0; i < map.length; i++) {
-		const { key, address } = map[i];
+	for (const { key, address } of map) {
 		const blocked = (why: string) => ({
 			refused: `Import Map: "${normalized}" matches with "${key}" but is blocked ${why}`,
 		});
@@ -430,8 +427,7 @@ export function resolveModuleSpecifier(
 	const normalized = asURL ? asURL.href : specifier;
 
 	if (state) {
-		for (let i = 0; i < state.scopes.length; i++) {
-			const { prefix, map } = state.scopes[i];
+		for (const { prefix, map } of state.scopes) {
 			if (
 				prefix === referrer ||
 				(String_endsWith(prefix, "/") && String_startsWith(referrer, prefix))

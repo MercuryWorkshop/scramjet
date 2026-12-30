@@ -9,7 +9,6 @@ import {
 	String_trim,
 	_Set,
 	_URL,
-	drain,
 } from "@/shared/snapshot";
 
 export const enabled = (_client: ScramjetClient, self: Self) =>
@@ -55,7 +54,7 @@ export default function (client: ScramjetClient, self: Self) {
 		if (vary === null) return false;
 
 		const parts = String_split(vary, ",");
-		for (const part of drain(parts)) {
+		for (const part of parts) {
 			if (String_trim(part) === "*") return true;
 		}
 
@@ -151,7 +150,7 @@ export default function (client: ScramjetClient, self: Self) {
 		method: "add" | "addAll",
 		put: (key: RequestInfo, response: Response) => Promise<void>
 	): Promise<void> => {
-		for (const request of drain(requests)) {
+		for (const request of requests) {
 			const url = realUrl(request);
 			if (
 				!String_startsWith(url, "http:") &&
@@ -187,7 +186,7 @@ export default function (client: ScramjetClient, self: Self) {
 		}
 		const responses = await Promise_all(fetches);
 
-		for (const response of drain(responses)) {
+		for (const response of responses) {
 			const status = new client.native.Response(response).status;
 
 			// `status` through the native rather than `ok`, which is a
@@ -213,7 +212,7 @@ export default function (client: ScramjetClient, self: Self) {
 		}
 
 		const seen = new _Set<string>();
-		for (const request of drain(requests)) {
+		for (const request of requests) {
 			const url = realUrl(request);
 			if (seen.has(url)) {
 				throw client.errors.domException("InvalidStateError", {
@@ -261,7 +260,7 @@ export default function (client: ScramjetClient, self: Self) {
 				request === undefined ? undefined : cacheKey(request),
 				options
 			);
-			for (const match of drain(matches)) tag(match);
+			for (const match of matches) tag(match);
 
 			return matches;
 		}
@@ -312,7 +311,7 @@ export default function (client: ScramjetClient, self: Self) {
 				: super.keys(cacheKey(request), options));
 			const visible: Request[] = [];
 
-			for (const key of drain(stored)) {
+			for (const key of stored) {
 				visible[visible.length] = pageKey(key);
 			}
 
@@ -399,7 +398,7 @@ export default function (client: ScramjetClient, self: Self) {
 			const names = await super.keys();
 			const prefix = scopePrefix();
 
-			for (const name of drain(names)) {
+			for (const name of names) {
 				if (!String_startsWith(name, prefix)) continue;
 
 				// sequential on purpose - the spec's answer is the first match
@@ -433,7 +432,7 @@ export default function (client: ScramjetClient, self: Self) {
 			const prefix = scopePrefix();
 			const visible: string[] = [];
 
-			for (const name of drain(names)) {
+			for (const name of names) {
 				if (String_startsWith(name, prefix)) {
 					visible[visible.length] = String_substring(name, prefix.length);
 				}
