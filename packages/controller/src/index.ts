@@ -22,6 +22,7 @@ import {
 	Plugin,
 	unrewriteUrl,
 } from "@mercuryworkshop/scramjet";
+import { CookieStorage } from "./cookies";
 import { CONTROLLERFRAME } from "./symbols";
 import type {
 	FrameInitHooks,
@@ -72,11 +73,6 @@ const scramjetConfig: Partial<ScramjetConfig> = {
 	maskedfiles: ["inject.js", "scramjet.wasm.js"],
 };
 
-type PersistedCookieState = {
-	updatedAt: number;
-	cookies: string;
-};
-
 export class ManagedPlugin extends Plugin {
 	frame: Frame = null!;
 	dependencies: string[] = [];
@@ -87,111 +83,6 @@ export class ManagedPlugin extends Plugin {
 
 	install(frame: Frame): void {
 		this.frame = frame;
-	}
-}
-
-const COOKIE_DB_NAME = "__scramjet_controller";
-const COOKIE_STORE_NAME = "state";
-const COOKIE_STATE_KEY = "cookies";
-const BROADCASTCHANNEL_NAME = "__scramjet_controller_channel";
-
-let cookieDbPromise: Promise<IDBDatabase> | null = null;
-
-function parsePersistedCookieState(
-	value: unknown
-): PersistedCookieState | null {
-	if (
-		typeof value !== "object" ||
-		value === null ||
-		typeof (value as PersistedCookieState).updatedAt !== "number" ||
-		!Number.isFinite((value as PersistedCookieState).updatedAt) ||
-		typeof (value as PersistedCookieState).cookies !== "string"
-	) {
-		return null;
-	}
-
-	return value as PersistedCookieState;
-}
-
-function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
-	return new Promise<T>((resolve, reject) => {
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () =>
-			reject(request.error ?? new Error("IndexedDB request failed"));
-	});
-}
-
-function transactionToPromise(transaction: IDBTransaction): Promise<void> {
-	return new Promise<void>((resolve, reject) => {
-		transaction.oncomplete = () => resolve();
-		transaction.onabort = () =>
-			reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
-		transaction.onerror = () =>
-			reject(transaction.error ?? new Error("IndexedDB transaction failed"));
-	});
-}
-
-function openCookieDatabase(): Promise<IDBDatabase> {
-	if (cookieDbPromise) {
-		return cookieDbPromise;
-	}
-
-	cookieDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-		const request = indexedDB.open(COOKIE_DB_NAME, 1);
-		request.onupgradeneeded = () => {
-			const db = request.result;
-			if (!db.objectStoreNames.contains(COOKIE_STORE_NAME)) {
-				db.createObjectStore(COOKIE_STORE_NAME);
-			}
-		};
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () =>
-			reject(request.error ?? new Error("Failed to open cookie database"));
-	});
-
-	return cookieDbPromise;
-}
-
-async function readCookieState(): Promise<PersistedCookieState | null> {
-	try {
-		const db = await openCookieDatabase();
-		const transaction = db.transaction(COOKIE_STORE_NAME, "readonly");
-		const store = transaction.objectStore(COOKIE_STORE_NAME);
-		const value = await requestToPromise(store.get(COOKIE_STATE_KEY));
-		await transactionToPromise(transaction);
-		return parsePersistedCookieState(value);
-	} catch (error) {
-		console.error("Failed to read persisted controller cookies:", error);
-		return null;
-	}
-}
-
-async function writeCookieState(
-	cookies: string,
-	currentUpdatedAt: number
-): Promise<number> {
-	try {
-		const db = await openCookieDatabase();
-		const transaction = db.transaction(COOKIE_STORE_NAME, "readwrite");
-		const store = transaction.objectStore(COOKIE_STORE_NAME);
-		const existing = parsePersistedCookieState(
-			await requestToPromise(store.get(COOKIE_STATE_KEY))
-		);
-		const updatedAt = Math.max(
-			Date.now(),
-			currentUpdatedAt + 1,
-			(existing?.updatedAt ?? 0) + 1
-		);
-		const state: PersistedCookieState = {
-			updatedAt,
-			cookies,
-		};
-		store.put(state, COOKIE_STATE_KEY);
-		await transactionToPromise(transaction);
-		return updatedAt;
-	} catch (error) {
-		console.error("Failed to persist controller cookies:", error);
-		return currentUpdatedAt;
 	}
 }
 
@@ -222,7 +113,9 @@ export class Controller {
 	config: Config;
 	scramjetConfig: ScramjetConfig;
 	prefix: string;
-	cookieJar = new CookieJar();
+	/** Changes made to it are stored, and reach the controllers of other tabs. */
+	readonly cookieJar = new CookieJar();
+	private cookieStorage: CookieStorage;
 	frames: Frame[] = [];
 	serviceWorkerController: ServiceWorker;
 
@@ -233,27 +126,11 @@ export class Controller {
 	private port: MessagePort | null = null;
 
 	transport: ProxyTransport;
-	private cookieUpdatedAt = 0;
-	private cookieSyncPromise: Promise<void> | null = null;
-	private cookieSyncDirty = true;
-	private cookieSyncChannel = new BroadcastChannel(BROADCASTCHANNEL_NAME);
 
 	private wasmAlreadyFetched = false;
 	private wasmPayload: string | null = null;
 	private onTabChannelMessage: (e: MessageEvent) => void = (e) => {
 		this.rpc.recieve(e.data);
-	};
-	private onCookieSyncMessage = (event: MessageEvent) => {
-		const updatedAt =
-			typeof event.data === "object" && event.data !== null
-				? (event.data as { updatedAt?: unknown }).updatedAt
-				: undefined;
-		if (typeof updatedAt !== "number" || updatedAt <= this.cookieUpdatedAt) {
-			return;
-		}
-
-		this.cookieSyncDirty = true;
-		void this.loadSavedCookies();
 	};
 
 	private async loadScramjetWasm() {
@@ -275,8 +152,7 @@ export class Controller {
 			const frame = this.frames.find((f) => path.startsWith(f.prefix));
 			if (!frame) throw new Error("No frame found for request");
 			try {
-				// doesn't actually *load* every request, but hold u requests until the promise finishes
-				await this.loadSavedCookies();
+				await this.cookieStorage.loaded;
 
 				if (path === frame.prefix + this.config.virtualWasmPath) {
 					if (!this.wasmPayload) {
@@ -369,7 +245,6 @@ export class Controller {
 						return [response, [response.body]];
 					},
 					sendSetCookie: async ({ cookies, options }) => {
-						await this.loadSavedCookies(true);
 						if (options?.clear) {
 							this.cookieJar.clear();
 						}
@@ -459,6 +334,7 @@ export class Controller {
 	constructor(public init: ControllerInit) {
 		assertRuntimeScramjetVersion();
 		this.id = makeId();
+		this.cookieStorage = new CookieStorage(this.cookieJar, this.id);
 		this.config = deepMerge(config, init.config || {}) as Config;
 		this.scramjetConfig = deepMerge(scramjetConfig, scramjetDefaultConfig);
 		this.scramjetConfig = deepMerge(
@@ -473,7 +349,7 @@ export class Controller {
 				this.readyResolve = resolve;
 			}),
 			this.loadScramjetWasm(),
-			this.loadSavedCookies(true),
+			this.cookieStorage.loaded,
 		]).then(() => undefined);
 
 		this.rpc = new RpcHelper<Controllerbound, SWbound>(
@@ -488,10 +364,6 @@ export class Controller {
 		);
 		this.transport = init.transport;
 
-		this.cookieSyncChannel.addEventListener(
-			"message",
-			this.onCookieSyncMessage
-		);
 		this.setupMessagePort();
 
 		navigator.serviceWorker.addEventListener("message", (e) => {
@@ -499,16 +371,9 @@ export class Controller {
 				e.data?.$controller$setCookie &&
 				typeof e.data.$controller$setCookie === "object"
 			) {
-				const payload = e.data.$controller$setCookie as {
-					cookies?: SerializedCookieSyncEntry[];
-					options?: CookieSyncOptions;
-					id?: string;
-				};
-
-				if (payload.options?.clear) {
-					this.cookieJar.clear();
-				}
-				this.applyCookieSyncEntries(payload.cookies);
+				// only acknowledged: it is for the documents. `cookieStorage` hears
+				// of other tabs' cookies, with the order they were written in
+				const payload = e.data.$controller$setCookie as { id?: string };
 
 				if (typeof payload.id === "string") {
 					this.serviceWorkerController.postMessage({
@@ -591,43 +456,12 @@ export class Controller {
 		});
 	}
 
-	private async loadSavedCookies(force = false): Promise<void> {
-		if (!force && !this.cookieSyncDirty) {
-			return;
-		}
-
-		if (this.cookieSyncPromise) {
-			return this.cookieSyncPromise;
-		}
-
-		this.cookieSyncPromise = (async () => {
-			const persisted = await readCookieState();
-			if (persisted && persisted.updatedAt > this.cookieUpdatedAt) {
-				this.cookieJar.load(persisted.cookies);
-				this.cookieUpdatedAt = persisted.updatedAt;
-			}
-			this.cookieSyncDirty = false;
-		})().finally(() => {
-			this.cookieSyncPromise = null;
-		});
-
-		return this.cookieSyncPromise;
-	}
-
+	/**
+	 * Resolves once every change to `cookieJar` is stored. They all get stored
+	 * without this; it is for a frontend about to reload or close the page.
+	 */
 	async persistCookies(): Promise<void> {
-		const updatedAt = await writeCookieState(
-			this.cookieJar.dump(),
-			this.cookieUpdatedAt
-		);
-		if (updatedAt <= this.cookieUpdatedAt) {
-			return;
-		}
-
-		this.cookieUpdatedAt = updatedAt;
-		this.cookieSyncDirty = false;
-		this.cookieSyncChannel.postMessage({
-			updatedAt,
-		});
+		await this.cookieStorage.saved();
 	}
 
 	setTransport(transport: ProxyTransport) {
