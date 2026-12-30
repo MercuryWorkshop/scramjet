@@ -616,9 +616,6 @@ export default [
 
 	// a connection that drops without a closing handshake after it opened
 	// closes with 1006 and wasClean false.
-	//
-	// Expected to fail under the harness: the libcurl transport does not
-	// notice a TCP connection dropping without a close frame
 	serverTest({
 		name: "wsfidelity-abnormal-closure",
 		autoPass: false,
@@ -638,6 +635,60 @@ export default [
 			wss.on("connection", (socket) =>
 				setTimeout(() => socket.terminate(), 50)
 			);
+		},
+	}),
+
+	// the messages that came before the drop are delivered first, then one
+	// `close`. No `error`: Chromium has that for a connection that fails, not for
+	// one that drops
+	serverTest({
+		name: "wsfidelity-abnormal-closure-order",
+		autoPass: false,
+		js: `
+			const socket = new WebSocket("ws://localhost:" + location.port);
+			socket.binaryType = "arraybuffer";
+			const seen = [];
+			socket.onmessage = (e) => seen.push(typeof e.data === "string" ? e.data : "bytes" + e.data.byteLength);
+			socket.onerror = () => seen.push("error");
+			socket.onclose = (e) => seen.push("close:" + e.code + ":" + e.wasClean);
+			await new Promise((resolve) => socket.addEventListener("close", resolve));
+			// long enough for a second ending to show
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			assertEqual(seen.join(","), "a,bytes3,b,close:1006:false", "the order");
+			pass();
+		`,
+		async start(server) {
+			const wss = new WebSocketServer({ server });
+			wss.on("connection", (socket) => {
+				socket.send("a");
+				socket.send(new Uint8Array([1, 2, 3]));
+				socket.send("b");
+				setTimeout(() => socket.terminate(), 50);
+			});
+		},
+	}),
+
+	// a stream that drops after it opened: `closed` rejects, and so does reading
+	serverTest({
+		name: "wsfidelity-stream-abnormal-closure",
+		autoPass: false,
+		js: `
+			if (typeof WebSocketStream === "undefined") { pass("no WebSocketStream"); return; }
+			const wss = new WebSocketStream("/");
+			const { readable } = await wss.opened;
+			const reader = readable.getReader();
+			assertEqual((await reader.read()).value, "a", "what came before the drop");
+			const read = await reader.read().then(() => "resolved", (e) => "rejected:" + e.name);
+			const closed = await wss.closed.then(() => "resolved", (e) => "rejected:" + e.name);
+			assertEqual(read + "," + closed, "rejected:WebSocketError,rejected:WebSocketError", "both reject");
+			pass();
+		`,
+		async start(server) {
+			const wss = new WebSocketServer({ server });
+			wss.on("connection", (socket) => {
+				socket.send("a");
+				setTimeout(() => socket.terminate(), 50);
+			});
 		},
 	}),
 
