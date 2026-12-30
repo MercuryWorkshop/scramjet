@@ -25,7 +25,14 @@ export type Cookie = {
 	created?: number;
 };
 
+/** A cookie set, or removed (`null`), or all those created since a time cleared. */
+export type CookieChange =
+	| { id: string; cookie: Cookie | null }
+	| { clearedSince: number };
+
 export class CookieJar {
+	/** Told of every change made to the jar, except through `apply`. */
+	onchange: ((change: CookieChange) => void) | null = null;
 	private cookies: Record<string, Cookie> = {};
 	// Index by domain (without leading dot)
 	private byDomain: _Map<string, Cookie[]> = new _Map();
@@ -64,10 +71,21 @@ export class CookieJar {
 		if (bucket.length === 0) this.byDomain.delete(key);
 	}
 
-	private removeById(id: string) {
+	/** Sets or removes (`null`) one cookie, as another jar reported it. */
+	apply(id: string, cookie: Cookie | null) {
 		const prev = this.cookies[id];
 		if (prev) this.unindexCookie(prev);
-		delete this.cookies[id];
+		if (cookie) {
+			this.cookies[id] = cookie;
+			this.indexCookie(cookie);
+		} else {
+			delete this.cookies[id];
+		}
+	}
+
+	private change(id: string, cookie: Cookie | null) {
+		this.apply(id, cookie);
+		this.onchange?.({ id, cookie });
 	}
 
 	setCookies(cookieString: string, url: URL) {
@@ -106,7 +124,7 @@ export class CookieJar {
 				if (!Number_isFinite(cookie.maxAge)) {
 					delete cookie.maxAge;
 				} else if (cookie.maxAge <= 0) {
-					this.removeById(id);
+					if (this.cookies[id]) this.change(id, null);
 					continue;
 				} else {
 					cookie.expires = _Date.now() + cookie.maxAge * 1000;
@@ -114,14 +132,12 @@ export class CookieJar {
 			}
 
 			const prev = this.cookies[id];
-			if (prev) this.unindexCookie(prev);
 			// replacing a live cookie keeps its creation time (RFC 6265 5.3 step 11)
 			const now = _Date.now();
 			const replaces =
 				prev && (prev.expires === undefined || prev.expires >= now);
 			cookie.created = replaces ? prev.created : now;
-			this.cookies[id] = cookie;
-			this.indexCookie(cookie);
+			this.change(id, cookie);
 		}
 	}
 
@@ -199,8 +215,7 @@ export class CookieJar {
 			return;
 		}
 		const parsed: Record<string, Cookie> = JSON_parse(cookies);
-		this.cookies = {};
-		this.byDomain.clear();
+		this.clear();
 		const ids = Object_keys(parsed);
 		for (let i = 0; i < ids.length; i++) {
 			const id = ids[i];
@@ -209,14 +224,12 @@ export class CookieJar {
 				const t = _Date.parse(c.expires as unknown as string);
 				c.expires = Number_isFinite(t) ? t : undefined;
 			}
-			this.cookies[id] = c;
-			this.indexCookie(c);
+			this.change(id, c);
 		}
 	}
 
 	clear() {
-		this.cookies = {};
-		this.byDomain.clear();
+		this.clearSince(0);
 	}
 
 	/**
@@ -241,7 +254,8 @@ export class CookieJar {
 	/** Remove the cookies created at or after `since`; 0 is all of them. */
 	clearSince(since: number) {
 		const ids = this.idsSince(since);
-		for (let i = 0; i < ids.length; i++) this.removeById(ids[i]);
+		for (let i = 0; i < ids.length; i++) this.apply(ids[i], null);
+		this.onchange?.({ clearedSince: since });
 	}
 
 	dump(): string {
