@@ -378,20 +378,16 @@ export class Controller {
 						await this.propagateCookieSync(cookies, options);
 					},
 					connect: async ({ url, protocols, requestHeaders, port }) => {
-						let resolve: (arg: TransportToController["connect"][1]) => void;
-						const promise = new Promise<TransportToController["connect"][1]>(
-							(res) => (resolve = res)
-						);
 						const [send, close] = this.transport.connect(
 							new URL(url),
 							protocols,
 							requestHeaders,
 							(protocol, extensions) => {
-								resolve({
-									result: "success",
-									protocol: protocol,
-									extensions: extensions,
-								});
+								port.postMessage({
+									type: "open",
+									protocol,
+									extensions,
+								} as WebSocketMessage);
 							},
 							(data) => {
 								port.postMessage(
@@ -402,24 +398,11 @@ export class Controller {
 									data instanceof ArrayBuffer ? [data] : []
 								);
 							},
-							(close, reason) => {
+							(code, reason) => {
 								port.postMessage({
 									type: "close",
-									code: close,
-									reason: reason,
-								} as WebSocketMessage);
-							},
-							(error) => {
-								resolve({
-									result: "failure",
-									error: error,
-								});
-								// once it has opened, only the port reaches the page. Chromium
-								// gives a dropped connection no reason and no `error`
-								port.postMessage({
-									type: "close",
-									code: 1006,
-									reason: "",
+									code,
+									reason,
 								} as WebSocketMessage);
 							}
 						);
@@ -436,8 +419,6 @@ export class Controller {
 								close(data.code, data.reason);
 							}
 						};
-
-						return [await promise, []];
 					},
 				},
 				"transport",

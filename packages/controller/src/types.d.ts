@@ -74,17 +74,6 @@ export type TransportToController = {
 			requestHeaders: RawHeaders;
 			port: MessagePort;
 		},
-		(
-			| {
-					result: "success";
-					protocol: string;
-					extensions: string;
-			  }
-			| {
-					result: "failure";
-					error: string;
-			  }
-		),
 	];
 };
 
@@ -93,6 +82,11 @@ export type ControllerToTransport = {
 };
 export type WebSocketData = string | ArrayBuffer | Blob;
 export type WebSocketMessage =
+	| {
+			type: "open";
+			protocol: string;
+			extensions: string;
+	  }
 	| {
 			type: "data";
 			data: WebSocketData;
