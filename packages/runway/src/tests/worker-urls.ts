@@ -19,6 +19,18 @@ const FILES: Record<string, string> = {
 	"/entry.js": "import v from './lib.js'; postMessage(v)",
 	"/lines.js": LINES,
 	"/hashbang.js": "#!/usr/bin/env node\n" + LINES,
+	"/names.js":
+		"var window = self; const URL = self.URL; class Request {}; function fetch() { return 'mine' }; postMessage(fetch() + new URL('/a', 'http://b').href)",
+	"/strict.js":
+		"'use strict'; try { undeclared = 1; postMessage('assigned') } catch (e) { postMessage(e.name) }",
+	"/source.js":
+		"function f(a) { return location.href + a }\npostMessage(f.toString())",
+	"/classic-lib.js": "self.lib = 'lib'",
+	"/importer.js":
+		"importScripts('/classic-lib.js'); postMessage(lib + ' ' + location.href)",
+	"/dynamic.js": "import('./lib.js').then((m) => postMessage(m.default))",
+	"/nested.js":
+		"new Worker('/importer.js').onmessage = (e) => postMessage(e.data)",
 	"/echo.js": "onmessage = (e) => postMessage(e.data)",
 	"/slow-echo.js": "import './slow.js'; onmessage = (e) => postMessage(e.data)",
 	"/slow.js": "export {}",
@@ -38,6 +50,23 @@ const FILES: Record<string, string> = {
 
 const serve = (req: http.IncomingMessage, res: http.ServerResponse) => {
 	const path = req.url ?? "";
+	if (path === "/none.js") {
+		res.writeHead(404);
+		res.end();
+
+		return;
+	}
+	if (path === "/dead.js") {
+		req.socket.destroy();
+
+		return;
+	}
+	if (path === "/redirect-classic.js") {
+		res.writeHead(302, { Location: "/importer.js" });
+		res.end();
+
+		return;
+	}
 	if (path === "/redirect.js") {
 		res.writeHead(302, { Location: "/entry.js" });
 		res.end();
@@ -257,5 +286,38 @@ check("blob", await answer(() => new Worker(blob("import v from '" + X + "/heade
 		`const X = await (await fetch("/other")).text();
 check("data", await answer(() => new Worker(data("import v from '" + X + "/headers.js'; postMessage(v)"), { type: "module" })),
 	"origin=" + O + " referer= sec-fetch-dest=worker sec-fetch-mode=cors sec-fetch-site=cross-site");`
+	),
+	page(
+		// its top-level names and its strictness are its own
+		"classic-scope",
+		`check("names", await answer(() => new Worker("/names.js")), "minehttp://b/a");
+check("strict", await answer(() => new Worker("/strict.js")), "ReferenceError");
+check("source", await answer(() => new Worker("/source.js")), "function f(a) { return location.href + a }");`
+	),
+	page(
+		"classic-imports",
+		`const at = "lib " + O + "/importer.js";
+check("importScripts", await answer(() => new Worker("/importer.js")), at);
+check("redirect", await answer(() => new Worker("/redirect-classic.js")), at);
+check("nested", await answer(() => new Worker("/nested.js")), at);
+check("import()", await answer(() => new Worker("/dynamic.js")), "lib");
+check("data, with a question mark", await answer(() => new Worker("data:text/javascript,postMessage(1?2:3)")), 2);`
+	),
+	page(
+		"classic-errors",
+		`const event = (url) => new Promise((resolve) => {
+	new Worker(url).onerror = (e) => resolve(e instanceof ErrorEvent ? "ErrorEvent" : "Event");
+	setTimeout(() => resolve("no event"), 6000);
+});
+check("404", await event("/none.js"), "Event");
+check("network error", await event("/dead.js"), "Event");
+for (const url of [O + "/lines.js", blob(${JSON.stringify(LINES)})]) {
+	const worker = new Worker(url);
+	const thrown = await new Promise((resolve) => (worker.onerror = (e) => {
+		e.preventDefault();
+		resolve(e.lineno + (e.filename === url ? " same" : e.filename));
+	}));
+	check("thrown " + url.slice(0, 5), thrown, "3 same");
+}`
 	),
 ];
