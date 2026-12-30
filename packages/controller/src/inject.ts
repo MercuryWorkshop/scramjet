@@ -182,6 +182,8 @@ type Init = {
 	initHeaders: RawHeaders;
 	/** document.referrer, for a document the proxy served. */
 	referrer?: string;
+	/** The encoding of a document the proxy served. */
+	encoding?: string;
 };
 
 export function load(init: Init) {
@@ -189,6 +191,7 @@ export function load(init: Init) {
 		((globalThis as any)[SCRAMJETCLIENT] as ScramjetClient).syncDocumentInit({
 			initHeaders: init.initHeaders,
 			referrer: init.referrer,
+			encoding: init.encoding,
 			cookies: init.cookies,
 		});
 		return;
@@ -345,11 +348,13 @@ class ExecutionContextWrapper {
 					// a frame hooked before the proxy serves it anything keeps the
 					// browser's referrer, not this document's
 					referrer: undefined,
+					encoding: undefined,
 				});
 				return context.client;
 			},
 			initHeaders: this.init.initHeaders,
 			referrer: this.init.referrer,
+			encoding: this.init.encoding,
 		});
 		const frameInitContext = {
 			window: this.global.window,

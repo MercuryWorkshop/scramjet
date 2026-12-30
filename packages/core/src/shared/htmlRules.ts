@@ -12,6 +12,7 @@ import {
 import { ScramjetContext } from "@/shared";
 import { parseDeclarativeRefresh } from "./refresh";
 import { rewriteAllow } from "./allow";
+import { getEncoding } from "./sniffEncoding";
 import {
 	_URL,
 	String_charCodeAt,
@@ -70,6 +71,22 @@ export function isFetchPreload(getAttr: (name: string) => string | null) {
 		hasRelToken(rel, "preload") &&
 		String_toLowerCase(as) === "fetch"
 	);
+}
+
+/**
+ * What a classic script is read as when neither its bytes nor its header say,
+ * unless that is UTF-8. A script's preload has to have the script's URL.
+ * https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
+ */
+export function scriptEncoding(
+	getAttr: (name: string) => string | null,
+	meta: URLMeta
+): string | undefined {
+	if (getAttr("rel") !== null && getAttr("as")?.toLowerCase() !== "script")
+		return undefined;
+	const encoding = getEncoding(getAttr("charset") ?? "") ?? meta.encoding;
+
+	return encoding === "UTF-8" ? undefined : encoding;
 }
 
 /** A value that is nothing but the whitespace HTML strips around a URL. */
@@ -211,6 +228,7 @@ export const htmlRules: HtmlRule[] = [
 
 			return rewriteUrl(value, context, meta, {
 				isModule,
+				encoding: scriptEncoding(getAttr, meta),
 			});
 		},
 		unfetched: isBlank,

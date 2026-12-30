@@ -23,8 +23,13 @@ import {
 	replaceAsciiAll,
 	rewriteScriptForReuse,
 } from "@/shared/rewriters/js";
+import type { URLMeta } from "@/shared/rewriters/url";
 import { rewriterWasm } from "@/shared/rewriters/wasm";
-import { sniffEncoding } from "@/shared/sniffEncoding";
+import {
+	bomSniff,
+	extractCharsetFromContentType,
+	sniffEncoding,
+} from "@/shared/sniffEncoding";
 import { documentReferrer } from "./headers";
 import {
 	TextDecoder_decode,
@@ -50,6 +55,7 @@ export async function rewriteBody(
 				return streamHtml(
 					response.body as ReadableStream<Uint8Array>,
 					response.headers.get("content-type"),
+					parsed.meta,
 					new StreamingHtmlRewriter(handler.context, parsed.meta, {
 						loadScripts: true,
 						inline: true,
@@ -66,6 +72,7 @@ export async function rewriteBody(
 					bytes,
 					response.headers.get("content-type")
 				);
+				parsed.meta.encoding = encoding;
 				const htmlContent = new _TextDecoder(encoding).decode(bytes);
 
 				return rewriteHtml(htmlContent, handler.context, parsed.meta, {
@@ -87,7 +94,12 @@ export async function rewriteBody(
 					return response.body;
 				}
 
-				const source = new _Uint8Array(await response.arrayBuffer());
+				const source = scriptUtf8(
+					new _Uint8Array(await response.arrayBuffer()),
+					ct,
+					parsed.isModule,
+					parsed.scriptEncoding
+				);
 				// a blob URL names one page's object, so its script can't come back
 				// in a later session, and `no-store` asks not to be kept for one
 				const persist =
@@ -125,7 +137,12 @@ export async function rewriteBody(
 		case "sharedworker":
 		case "worker":
 			return rewriteWorkers(
-				new _Uint8Array(await response.arrayBuffer()),
+				// Chromium reads a module worker's own script by its header too
+				scriptUtf8(
+					new _Uint8Array(await response.arrayBuffer()),
+					response.headers.get("content-type"),
+					false
+				),
 				response.url,
 				handler.context,
 				parsed.meta,
@@ -134,6 +151,29 @@ export async function rewriteBody(
 		default:
 			return response.body;
 	}
+}
+
+/**
+ * A script's bytes as UTF-8, which is what the rewriter reads and what is sent
+ * on. A module is UTF-8 whatever its header says.
+ * https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-classic-script
+ */
+function scriptUtf8(
+	bytes: Uint8Array,
+	contentType: string | null,
+	isModule: boolean,
+	fallback?: string
+): Uint8Array {
+	if (isModule) return bytes;
+	const encoding =
+		bomSniff(bytes) ??
+		extractCharsetFromContentType(contentType ?? "") ??
+		fallback;
+	// "replacement" is no encoding a TextDecoder has
+	if (!encoding || encoding === "UTF-8" || encoding === "replacement")
+		return bytes;
+
+	return TextEncoder_encode(new _TextDecoder(encoding).decode(bytes));
 }
 
 /**
@@ -155,6 +195,7 @@ const REWRITE_SLICE = 65536;
 async function streamHtml(
 	body: ReadableStream<Uint8Array>,
 	contentType: string | null,
+	meta: URLMeta,
 	rewriter: StreamingHtmlRewriter
 ): Promise<ReadableStream<Uint8Array>> {
 	const reader = body.getReader();
@@ -180,7 +221,8 @@ async function streamHtml(
 			at += head[i].length;
 		}
 		head = [];
-		decoder = new _TextDecoder(sniffEncoding(all, contentType));
+		meta.encoding = sniffEncoding(all, contentType);
+		decoder = new _TextDecoder(meta.encoding);
 
 		return rewriter.write(decoder.decode(all, { stream: true }));
 	};

@@ -79,6 +79,8 @@ export type ScramjetClientInit = {
 	initHeaders: RawHeaders;
 	/** document.referrer, for a document the proxy served. */
 	referrer?: string;
+	/** The encoding of a document the proxy served, see `URLMeta.encoding`. */
+	encoding?: string;
 };
 
 export type ScramjetModule = {
@@ -463,6 +465,7 @@ export class ScramjetClient {
 		// eslint-disable-next-line @typescript-eslint/no-this-alias
 		const client = this;
 		this.meta = {
+			encoding: init.encoding,
 			get origin() {
 				return client.url;
 			},
@@ -522,6 +525,7 @@ export class ScramjetClient {
 	syncDocumentInit(init: {
 		initHeaders: RawHeaders;
 		referrer?: string;
+		encoding?: string;
 		cookies?: string;
 	}) {
 		this.initHeaders = ScramjetHeaders.fromRawHeaders(init.initHeaders);
@@ -531,6 +535,7 @@ export class ScramjetClient {
 		// and that policy can sandbox it
 		this.sandboxedOrigin = this.captureSandboxedOrigin();
 		this.documentReferrer = init.referrer;
+		this.meta.encoding = init.encoding;
 		if (init.cookies !== undefined) {
 			this.context.cookieJar.load(init.cookies);
 		}

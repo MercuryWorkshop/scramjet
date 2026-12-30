@@ -25,6 +25,10 @@ postMessage([
 	text(() => import.meta.resolve("bare")),
 ])`,
 	],
+	"/counted.js": [
+		"text/javascript",
+		"import ok from '/ok.js'; self.runs = (self.runs || 0) + 1; export default ok",
+	],
 	"/static-export-bare.js": [
 		"text/javascript",
 		"export { default } from 'bare'",
@@ -215,6 +219,15 @@ await check("static", () => import("/static-mapped.js"), "ok,new,a");`
 	w.onerror = (e) => reject(new Error("worker error"));
 });
 await check("worker", () => got.join("|"), "ok|" + location.origin + "/x.js|TypeError: Failed to resolve module specifier bare: ${RELATIVE.replace(/"/g, '\\"')}");`
+	),
+	page(
+		"type-after-src",
+		`const script = document.createElement("script");
+script.src = "/counted.js";
+script.type = "module";
+await new Promise((resolve) => { script.onload = resolve; document.head.append(script); });
+await check("import", () => import("/counted.js"), "ok");
+await check("runs", () => self.runs, 1);`
 	),
 	page(
 		"static-export-from-bare",

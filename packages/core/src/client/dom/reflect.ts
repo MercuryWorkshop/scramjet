@@ -681,6 +681,19 @@ export default function (client: ScramjetClient, self: Self) {
 			set(this, "src", value);
 		}
 
+		// it decides what the script's URL says it is read as
+		@Type("DOMString")
+		get charset(): string {
+			return super.charset;
+		}
+
+		@Type("DOMString")
+		set charset(value: string) {
+			void super.type;
+
+			set(this, "charset", value);
+		}
+
 		// blanked in the document - the proxy serves a rewritten body, which can
 		// never match the digest the page computed
 		@Type("DOMString")

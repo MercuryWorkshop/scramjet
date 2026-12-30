@@ -82,6 +82,8 @@ export interface ScramjetFetchParsed {
 
 	meta: URLMeta;
 	isModule: boolean;
+	/** What a classic script is read as when it doesn't say itself. */
+	scriptEncoding?: string;
 	isFakeDataURL: boolean;
 }
 

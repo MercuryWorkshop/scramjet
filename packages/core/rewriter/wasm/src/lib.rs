@@ -149,8 +149,9 @@ impl Rewriter {
 		url: String,
 		module: bool,
 	) -> Result<JsRewriterOutput> {
-		// SAFETY: we know the js is a valid utf-8 string
-		let js = unsafe { std::string::String::from_utf8_unchecked(js) };
+		// what isn't UTF-8 becomes U+FFFD, as where the browser decodes it
+		let js = std::string::String::from_utf8(js)
+			.unwrap_or_else(|e| std::string::String::from_utf8_lossy(e.as_bytes()).into_owned());
 
 		self.rewrite_js(jsconfig, jsflags, encode_url, js, base, url, module)
 	}

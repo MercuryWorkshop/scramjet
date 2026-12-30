@@ -36,6 +36,8 @@ export type RewriteUrlOptions = {
 	mode?: string;
 	credentials?: string;
 	destination?: RequestDestination;
+	/** what a classic script is read as when it doesn't say itself */
+	encoding?: string;
 };
 
 export type URLMeta = {
@@ -60,6 +62,8 @@ export type URLMeta = {
 	 * `origin` - the stylesheet's - is still their referrer's.
 	 */
 	initiatorOrigin?: string;
+	/** The document's encoding, which its classic scripts fall back to. */
+	encoding?: string;
 };
 
 /**
@@ -231,6 +235,7 @@ function proxyQuery(
 	const params = new _URLSearchParams();
 
 	if (options?.isModule) params.set(QP.isModule, "module");
+	else if (options?.encoding) params.set(QP.encoding, options.encoding);
 	if (options?.topFrame) params.set(QP.topFrame, options.topFrame);
 	if (options?.parentFrame) params.set(QP.parentFrame, options.parentFrame);
 	if (options?.isIframe) params.set(QP.isIframe, options.isIframe);
@@ -349,7 +354,10 @@ export function rewriteUrl(
 		// computed styles show the page these URLs as they are, so there is no
 		// query where nothing needs it - or could be mistaken for one
 		const query =
-			options?.isModule || fakeDataURL || String_indexOf(target, "?%24") !== -1
+			options?.isModule ||
+			options?.encoding ||
+			fakeDataURL ||
+			String_indexOf(target, "?%24") !== -1
 				? proxyQuery(context, meta, options, fakeDataURL)
 				: "";
 
