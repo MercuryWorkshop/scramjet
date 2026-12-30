@@ -12,7 +12,7 @@ import {
 	rewriteCss,
 	rewriteHtml,
 	rewriteJs,
-	rewriteWorkers,
+	wrapWorker,
 } from "@/shared";
 import {
 	StreamingHtmlRewriter,
@@ -85,7 +85,9 @@ export async function rewriteBody(
 			} else {
 				return response.body;
 			}
-		case "script": {
+		case "script":
+		case "sharedworker":
+		case "worker": {
 			// do not attempt to rewrite a 404 response
 			if (response.ok) {
 				const ct = response.headers.get("content-type");
@@ -97,7 +99,8 @@ export async function rewriteBody(
 				const source = scriptUtf8(
 					new _Uint8Array(await response.arrayBuffer()),
 					ct,
-					parsed.isModule,
+					// Chromium reads a module worker's own script by its header too
+					parsed.isModule && !parsed.isWorkerScript,
 					parsed.scriptEncoding
 				);
 				// a blob URL names one page's object, so its script can't come back
@@ -128,26 +131,20 @@ export async function rewriteBody(
 					rewritten += `\n//# sourceURL=${parsed.url.href}`;
 				}
 
+				if (parsed.isWorkerScript)
+					return wrapWorker(
+						rewritten,
+						handler.context,
+						parsed.meta,
+						parsed.isModule
+					);
+
 				return rewritten as unknown as ArrayBuffer;
 			}
 			return response.body;
 		}
 		case "style":
 			return rewriteCss(await response.text(), handler.context, parsed.meta);
-		case "sharedworker":
-		case "worker":
-			return rewriteWorkers(
-				// Chromium reads a module worker's own script by its header too
-				scriptUtf8(
-					new _Uint8Array(await response.arrayBuffer()),
-					response.headers.get("content-type"),
-					false
-				),
-				response.url,
-				handler.context,
-				parsed.meta,
-				parsed.isModule
-			);
 		default:
 			return response.body;
 	}
