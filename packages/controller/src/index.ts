@@ -414,6 +414,13 @@ export class Controller {
 									result: "failure",
 									error: error,
 								});
+								// once it has opened, only the port reaches the page. Chromium
+								// gives a dropped connection no reason and no `error`
+								port.postMessage({
+									type: "close",
+									code: 1006,
+									reason: "",
+								} as WebSocketMessage);
 							}
 						);
 						port.onmessageerror = (ev) => {
