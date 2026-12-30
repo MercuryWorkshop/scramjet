@@ -202,6 +202,7 @@ export function parseRequest(
 			destination === "document" || destination === "iframe"
 				? request.rawUrl.href
 				: undefined,
+		encoding: params.encoding,
 		topFrameName: params.topFrame,
 		parentFrameName: params.parentFrame,
 		initiatorOrigin: subresourceInitiator(
@@ -218,7 +219,6 @@ export function parseRequest(
 		url,
 		isModule,
 		isWorkerScript,
-		scriptEncoding: params.encoding,
 		referrerSourceUrl,
 		initialReferrerPolicy: params.referrerPolicy,
 		hadExtraParams,

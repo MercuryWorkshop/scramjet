@@ -29,7 +29,7 @@
  */
 
 import type { ScramjetClient } from "@client/index";
-import { applyHtmlRule, htmlRules } from "@/shared/htmlRules";
+import { applyHtmlRule, htmlRules, ruleApplies } from "@/shared/htmlRules";
 import {
 	SCRIPT_SOURCE_ATTRIBUTE,
 	eventAttributes,
@@ -215,23 +215,6 @@ function mayBeMirrored(qualifiedName: string): boolean {
 	return mirrorable[String_toLowerCase(local)] === true;
 }
 
-/**
- * Where a rule in `htmlRules` reads another attribute beside its own: the
- * element, the other attribute, and the one it rewrites. The page can set the
- * two in either order, so a change to the first rewrites the second again.
- */
-const REWRITTEN_BY = [
-	{ tag: "meta", by: "http-equiv", name: "content" },
-	{ tag: "link", by: "rel", name: "integrity" },
-	{ tag: "link", by: "rel", name: "href" },
-	{ tag: "link", by: "as", name: "integrity" },
-	{ tag: "link", by: "as", name: "href" },
-	{ tag: "script", by: "type", name: "src" },
-	{ tag: "script", by: "type", name: "href" },
-	{ tag: "script", by: "charset", name: "src" },
-	{ tag: "script", by: "charset", name: "href" },
-];
-
 /** What a rule does to one attribute value; null means "remove the attribute". */
 export type AttributeRewriter = (value: string) => string | null;
 
@@ -319,6 +302,20 @@ export class AttributeLayer {
 		);
 	}
 
+	private applyRule(
+		rule: (typeof htmlRules)[number],
+		element: Element,
+		value: string
+	): string | null {
+		return applyHtmlRule(
+			rule,
+			value,
+			this.client.context,
+			this.client.meta,
+			(name) => this.get(element, name)
+		);
+	}
+
 	/** The rule for this attribute on this element, or null if it isn't rewritten. */
 	rewriter(element: Element, qualifiedName: string): AttributeRewriter | null {
 		const client = this.client;
@@ -330,17 +327,8 @@ export class AttributeLayer {
 		const tag = this.localName(element);
 
 		for (const rule of htmlRules) {
-			const selector = rule[name];
-			if (!selector) continue;
-			// `fn` is a key of the rule object like any other; an attribute
-			// actually named "fn" would otherwise find the rewriter itself
-			if (typeof selector === "function") continue;
-			if (selector !== "*" && Array_indexOf(selector, tag) === -1) continue;
-
-			return (value) =>
-				applyHtmlRule(rule, value, client.context, client.meta, (other) =>
-					this.get(element, other)
-				);
+			if (ruleApplies(rule, name, tag))
+				return (value) => this.applyRule(rule, element, value);
 		}
 
 		// an event handler content attribute is javascript, and the parser
@@ -404,16 +392,7 @@ export class AttributeLayer {
 			}
 		}
 
-		for (const row of REWRITTEN_BY) {
-			if (row.by !== qualifiedName || row.tag !== this.localName(element))
-				continue;
-			const { name } = row;
-			const own = this.get(element, name);
-			if (own === null) continue;
-			// only then, since the page's observers see the write
-			if (this.rewriter(element, name)!(own) !== this.raw.get(element, name))
-				this.set(element, name, own);
-		}
+		this.rewriteDependents(element, qualifiedName);
 
 		// A script's block type controls whether its child text is code, data, or
 		// an import map. When either legacy type attribute changes, re-derive the
@@ -425,6 +404,23 @@ export class AttributeLayer {
 			this.localName(element) === "script"
 		) {
 			this.client.text.sync(element);
+		}
+	}
+
+	/** Rewrite each attribute again whose rule reads `changed`. */
+	private rewriteDependents(element: Element, changed: string) {
+		for (const rule of htmlRules) {
+			if (!rule.dependsOn || !Array_includes(rule.dependsOn, changed)) continue;
+			const tag = this.localName(element);
+			for (const name of Object_keys(rule)) {
+				if (!ruleApplies(rule, name, tag)) continue;
+				const value = this.get(element, name);
+				if (value === null) continue;
+				// the page's observers would see a write that changes nothing
+				const rewritten = this.applyRule(rule, element, value);
+				if (rewritten !== this.raw.get(element, name))
+					this.set(element, name, value);
+			}
 		}
 	}
 

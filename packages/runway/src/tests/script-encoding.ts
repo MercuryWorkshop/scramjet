@@ -4,6 +4,12 @@ import { serverTest } from "../testcommon.ts";
 // A script's bytes are read by its byte order mark, then its header's charset,
 // then its element's, then as its document. The rewriter only takes UTF-8, and
 // one script it choked on used to turn it off for every script after.
+//
+// The cases, in the order of the list at the end:
+//   1. a script's own bytes and header, on a page that is UTF-8 (`scripts`)
+//   2. the other ways to load such a script: integrity, module, worker, fetch
+//   3. scripts read as their element or page says (`sjisPage`)
+//   4. one URL for one script: modules, preloads and what is cached
 
 const JS = "text/javascript";
 const hex = (s: string) => Buffer.from(s.replace(/ /g, ""), "hex");
@@ -186,12 +192,15 @@ runTest(async () => {
 	});
 
 export default [
+	// 1. a script's own bytes and header
 	...Object.keys(scripts).map((name) =>
 		page(name, `<script src="/script.js"></script>${report}`, {
 			"script.js": scripts[name],
 			"after.js": after,
 		})
 	),
+
+	// 2. the other ways to load such a script
 	page(
 		"integrity",
 		`<script src="/script.js" integrity="sha256-${createHash("sha256").update(scripts["shift-jis"].body).digest("base64")}"></script>${report}`,
@@ -227,6 +236,8 @@ runTest(async () => {
 </script>`,
 		{ "script.js": scripts["shift-jis"] }
 	),
+
+	// 3. scripts read as their element or page says
 	sjisPage(
 		"parsed",
 		`<script src="/s.js?plain"></script>
@@ -283,6 +294,8 @@ runTest(async () => {
 		new Worker("/worker.js").onmessage = (e) => resolve(e.data);
 	});`
 	),
+
+	// 4. one URL for one script
 	// a module has one URL, however it is loaded, or it runs twice
 	sjisPage(
 		"module",

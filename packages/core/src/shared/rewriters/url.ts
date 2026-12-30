@@ -1,6 +1,7 @@
 import { ScramjetContext } from "@/shared";
 import { rewriteJs } from "@rewriters/js";
 import { QP } from "@/fetch/parse";
+import { getEncoding } from "../sniffEncoding";
 
 import {
 	TextEncoder_encode,
@@ -35,7 +36,7 @@ export type RewriteUrlOptions = {
 	isIframe?: string;
 	mode?: string;
 	credentials?: string;
-	/** what a classic script is read as when it doesn't say itself */
+	/** see `URLMeta.encoding`; a module is always UTF-8 */
 	encoding?: string;
 };
 
@@ -61,7 +62,11 @@ export type URLMeta = {
 	 * `origin` - the stylesheet's - is still their referrer's.
 	 */
 	initiatorOrigin?: string;
-	/** The document's encoding, which its classic scripts fall back to. */
+	/**
+	 * What a classic script without a charset of its own is read as. In a
+	 * document, that is the document's encoding; in a script's request, what
+	 * its URL says.
+	 */
 	encoding?: string;
 };
 
@@ -222,6 +227,20 @@ export function proxySearchParams(
 	if (!isUnencoded(url.href, context)) return url.searchParams;
 
 	return new _URLSearchParams(splitUnencoded(url.href, context)[1]);
+}
+
+/**
+ * The encoding to put in the URL of a script that `meta` loads, or undefined for
+ * UTF-8, the default. `charset` is its element's.
+ * https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
+ */
+export function fallbackEncoding(
+	charset: string | null,
+	meta: URLMeta
+): string | undefined {
+	const encoding = getEncoding(charset ?? "") ?? meta.encoding;
+
+	return encoding === "UTF-8" ? undefined : encoding;
 }
 
 /** The proxy's parameters for a request `meta` makes, as a query, or "". */
