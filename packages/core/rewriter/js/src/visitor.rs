@@ -372,23 +372,10 @@ where
 									continue;
 								} else {
 									// const { location: a } = self;
-									if no_shadow && id.name == "location" {
-										self.jschanges.add(rewrite!(
-											id.span(),
-											RewriteProperty {
-												ident: self
-													.alloc
-													.alloc_str(&self.config.templocid)
-													.into()
-											}
-										));
-										*location_assigned = true;
-									} else {
-										self.jschanges.add(rewrite!(
-											id.span(),
-											RewriteProperty { ident: id.name }
-										));
-									}
+									self.jschanges.add(rewrite!(
+										id.span(),
+										RewriteProperty { ident: id.name }
+									));
 								}
 							}
 						}
