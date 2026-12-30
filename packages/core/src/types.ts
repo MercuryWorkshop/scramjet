@@ -52,24 +52,6 @@ export type ScramjetFlags = {
 };
 
 export interface ScramjetConfig {
-	globals: {
-		wrapfn: string;
-		wrappropertybase: string;
-		wrappropertyfn: string;
-		callfn: string;
-		cleanrestfn: string;
-		importfn: string;
-		rewritefn: string;
-		metafn: string;
-		pushsourcemapfn: string;
-		registerrealmfn: string;
-		standinfn: string;
-		trysetfn: string;
-		templocid: string;
-		tempreceiverid: string;
-		tempcalleeid: string;
-		tempunusedid: string;
-	};
 	flags: ScramjetFlags;
 	maskedfiles: string[];
 }

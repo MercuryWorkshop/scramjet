@@ -332,7 +332,7 @@ export class AttributeLayer {
 		// same rewriter, or the handler runs against the real globals
 		if (Array_indexOf(eventAttributes, name) !== -1) {
 			const prelude = this.isHtml(element)
-				? eventHandlerPrelude(client.context, tag, name)
+				? eventHandlerPrelude(tag, name)
 				: "";
 
 			return (value) =>

@@ -2,11 +2,12 @@ import { ScramjetClient } from "@client/index";
 import { Object_defineProperty } from "@/shared/snapshot";
 import { isTrustedScript, trustedEvalString } from "@client/trustedtypes";
 import { assertEvalAllowed } from "@client/csp";
+import { globals } from "@/shared/globals";
 
 export default function (client: ScramjetClient, self: Self) {
 	// used for proxying *direct eval*
 	// eval("...") -> eval($scramjet$rewrite("..."))
-	Object_defineProperty(self, client.config.globals.rewritefn, {
+	Object_defineProperty(self, globals.rewritefn, {
 		value: function (js: any) {
 			// if eval is called on anything other than a string, we should just return it unchanged
 			// the one exception is TrustedScript, which can just be stringified and rewritten

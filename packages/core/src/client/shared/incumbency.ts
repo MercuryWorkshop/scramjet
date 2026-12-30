@@ -19,6 +19,7 @@ import {
 	siteRead,
 } from "@/shared/incumbency";
 import { nullArray } from "@/shared/htmlparser/safe";
+import { globals } from "@/shared/globals";
 
 /**
  * What one rewritten script has to be made to look like, and how a frame is
@@ -209,7 +210,7 @@ export default function (client: ScramjetClient, self: Self) {
 	}
 
 	// every rewritten script registers itself before it runs
-	Object_defineProperty(self, client.config.globals.registerrealmfn, {
+	Object_defineProperty(self, globals.registerrealmfn, {
 		value: (scriptId: string, tag: string) => {
 			const realm: ScriptRealm = { client, tag };
 			client.box.scriptrealms[scriptId] = realm;
@@ -313,7 +314,7 @@ export function realmForFrame(
 function installCallFn(client: ScramjetClient, self: Self) {
 	const box = client.box;
 
-	Object_defineProperty(self, client.config.globals.callfn, {
+	Object_defineProperty(self, globals.callfn, {
 		value: function (receiver: any, fn: any, ...args: any[]) {
 			// only the innermost call can be the incumbent, so there is nothing
 			// to keep a stack of, and nothing to put back afterwards either:

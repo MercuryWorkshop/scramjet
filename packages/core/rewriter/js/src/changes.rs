@@ -13,7 +13,8 @@ use transform::{
 
 use crate::{
 	RewriterError,
-	cfg::{Config, Flags},
+	cfg::Flags,
+	globals::*,
 	rewrite::Rewrite,
 };
 
@@ -56,7 +57,7 @@ fn short_circuit(throws: bool) -> &'static str {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum JsChangeType<'alloc: 'data, 'data> {
-	/// insert `${cfg.wrapfn}(`
+	/// insert `${wrapfn}(`
 	WrapFnLeft {
 		enclose: bool,
 	},
@@ -85,18 +86,18 @@ pub enum JsChangeType<'alloc: 'data, 'data> {
 	ScramErrFn {
 		ident: Atom<'data>,
 	},
-	/// insert `eval(${cfg.rewritefn}(`
+	/// insert `eval(${rewritefn}(`
 	EvalRewriteFn,
-	/// insert `: ${cfg.wrapfn}(ident)`
+	/// insert `: ${wrapfn}(ident)`
 	ShorthandObj {
 		ident: Atom<'data>,
 	},
 	/// insert scramtag
 	SourceTag,
 
-	/// replace span with `${cfg.importfn}`
+	/// replace span with `${importfn}`
 	ImportFn,
-	/// replace span with `${cfg.metafn}("${cfg.base}")`
+	/// replace span with `${metafn}("${cfg.base}")`
 	MetaFn,
 	/// replace span with `((t)=>$scramjet$tryset(${name},"${op}",t)||(${name}${op}t))(`
 	AssignmentLeft {
@@ -105,7 +106,7 @@ pub enum JsChangeType<'alloc: 'data, 'data> {
 	},
 
 	CallFnPrelude,
-	/// replace span with `,${cfg.callfn}(${cfg.tempreceiverid},${cfg.tempreceiverid}[`
+	/// replace span with `,${callfn}(${tempreceiverid},${tempreceiverid}[`
 	CallFnLeft {
 		computed: bool,
 		optional: bool,
@@ -116,16 +117,16 @@ pub enum JsChangeType<'alloc: 'data, 'data> {
 		computed: bool,
 		optional_call: bool,
 	},
-	/// replace span with `${cfg.callfn}(${receiver},`
+	/// replace span with `${callfn}(${receiver},`
 	LiteralCallFnLeft {
 		receiver: CallReceiver,
 		optional_call: bool,
 	},
-	/// replace span with `,${cfg.tempcalleeid}==null?void 0:${cfg.callfn}(${receiver},${cfg.tempcalleeid},`
+	/// replace span with `,${tempcalleeid}==null?void 0:${callfn}(${receiver},${tempcalleeid},`
 	LiteralCallFnRight {
 		receiver: CallReceiver,
 	},
-	/// replace span with `,${cfg.tempreceiverid}==null?void 0:(${cfg.tempreceiverid}=${cfg.tempreceiverid}.`
+	/// replace span with `,${tempreceiverid}==null?void 0:(${tempreceiverid}=${tempreceiverid}.`
 	ChainGuard {
 		computed: bool,
 		throws: bool,
@@ -150,9 +151,9 @@ pub enum JsChangeType<'alloc: 'data, 'data> {
 	},
 	/// replace span with ""
 	Delete,
-	// ;cfg.cleanrestfn(restids[0]); cfg.cleanrestfn(restids[1]);
+	// ;cleanrestfn(restids[0]); cleanrestfn(restids[1]);
 	// or
-	// (cfg.cleanrestfn(restids[0]), cfg.cleanrestfn(restids[1]),
+	// (cleanrestfn(restids[0]), cleanrestfn(restids[1]),
 	CleanFunction {
 		restids: Vec<Atom<'data>>,
 		expression: bool,
@@ -180,7 +181,7 @@ impl<'alloc: 'data, 'data> JsChange<'alloc, 'data> {
 }
 
 impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
-	type ToLowLevelData = (&'data Config, &'data Flags);
+	type ToLowLevelData = &'data Flags;
 
 	fn span(&self) -> Span {
 		self.span
@@ -188,50 +189,50 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 
 	fn into_low_level(
 		self,
-		(cfg, flags): &Self::ToLowLevelData,
+		flags: &Self::ToLowLevelData,
 		pos: u32,
 	) -> TransformLL<'data> {
 		use JsChangeType as Ty;
 		use TransformLL as LL;
 		match self.ty {
 			Ty::WrapFnLeft { enclose } => LL::insert(if enclose {
-				transforms!["(", &cfg.wrapfn, "("]
+				transforms!["(", WRAPFN, "("]
 			} else {
-				transforms![&cfg.wrapfn, "("]
+				transforms![WRAPFN, "("]
 			}),
 			Ty::WrapFnRight { enclose } => LL::insert(if enclose {
 				transforms!["))"]
 			} else {
 				transforms![")"]
 			}),
-			Ty::WrapPropertyLeft => LL::insert(transforms![&cfg.wrappropertyfn, "(("]),
+			Ty::WrapPropertyLeft => LL::insert(transforms![WRAPPROPERTYFN, "(("]),
 			Ty::WrapPropertyRight => LL::insert(transforms!["))"]),
-			Ty::RewriteProperty { ident } => LL::replace(transforms![&cfg.wrappropertybase, ident]),
+			Ty::RewriteProperty { ident } => LL::replace(transforms![WRAPPROPERTYBASE, ident]),
 			Ty::RebindProperty { ident, tempvar } => {
 				if tempvar {
 					LL::replace(transforms![
-						&cfg.wrappropertybase,
+						WRAPPROPERTYBASE,
 						ident,
 						":",
-						&cfg.templocid
+						TEMPLOCID
 					])
 				} else {
-					LL::replace(transforms![&cfg.wrappropertybase, ident, ":", ident])
+					LL::replace(transforms![WRAPPROPERTYBASE, ident, ":", ident])
 				}
 			}
-			Ty::TempVar => LL::replace(transforms![&cfg.templocid]),
+			Ty::TempVar => LL::replace(transforms![TEMPLOCID]),
 			Ty::WrapObjectAssignmentLeft {
 				restids,
 				location_assigned,
 			} => {
 				let mut steps = String::new();
 				for id in restids {
-					steps.push_str(&format!("{}({}),", &cfg.cleanrestfn, id.as_str()));
+					steps.push_str(&format!("{}({}),", CLEANRESTFN, id.as_str()));
 				}
 				if location_assigned {
 					steps.push_str(&format!(
 						"{}(location,\"=\",{})||(location={}),",
-						&cfg.trysetfn, &cfg.templocid, &cfg.templocid
+						TRYSETFN, TEMPLOCID, TEMPLOCID
 					));
 				}
 				let steps: &'static str = Box::leak(steps.into_boxed_str());
@@ -248,12 +249,12 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 
 				if expression {
 					for id in restids {
-						steps.push_str(&format!("{}({}),", &cfg.cleanrestfn, id.as_str()));
+						steps.push_str(&format!("{}({}),", CLEANRESTFN, id.as_str()));
 					}
 					if location_assigned {
 						steps.push_str(&format!(
 							"{}(location,\"=\",{})||(location={}),",
-							&cfg.trysetfn, &cfg.templocid, &cfg.templocid
+							TRYSETFN, TEMPLOCID, TEMPLOCID
 						));
 					}
 					let steps: &'static str = Box::leak(steps.into_boxed_str());
@@ -263,12 +264,12 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 						steps.push_str("var location;");
 					}
 					for id in restids {
-						steps.push_str(&format!("{}({});", &cfg.cleanrestfn, id.as_str()));
+						steps.push_str(&format!("{}({});", CLEANRESTFN, id.as_str()));
 					}
 					if location_assigned {
 						steps.push_str(&format!(
 							"{}(location,\"=\",{})||(location={});",
-							&cfg.trysetfn, &cfg.templocid, &cfg.templocid
+							TRYSETFN, TEMPLOCID, TEMPLOCID
 						));
 					}
 					let steps: &'static str = Box::leak(steps.into_boxed_str());
@@ -286,25 +287,25 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 			} => {
 				let mut steps = String::new();
 				for id in restids {
-					steps.push_str(&format!("{}({}),", &cfg.cleanrestfn, id.as_str()));
+					steps.push_str(&format!("{}({}),", CLEANRESTFN, id.as_str()));
 				}
 				if location_assigned {
 					steps.push_str(&format!(
 						"{}(location,\"=\",{})||(location={}),",
-						&cfg.trysetfn, &cfg.templocid, &cfg.templocid
+						TRYSETFN, TEMPLOCID, TEMPLOCID
 					));
 				}
 				let steps: &'static str = Box::leak(steps.into_boxed_str());
 				if declare_local_location {
-					LL::insert(transforms![",", &cfg.tempunusedid, "=(", &steps, "0),location"])
+					LL::insert(transforms![",", TEMPUNUSEDID, "=(", &steps, "0),location"])
 				} else {
-					LL::insert(transforms![",", &cfg.tempunusedid, "=(", &steps, "0)"])
+					LL::insert(transforms![",", TEMPUNUSEDID, "=(", &steps, "0)"])
 				}
 			}
 			Ty::ScramErrFn { ident } => LL::insert(transforms!["$scramerr(", ident, ");"]),
-			Ty::EvalRewriteFn => LL::insert(transforms![&cfg.rewritefn, "("]),
+			Ty::EvalRewriteFn => LL::insert(transforms![REWRITEFN, "("]),
 			Ty::ShorthandObj { ident } => {
-				LL::insert(transforms![":", &cfg.wrapfn, "(", ident, ")"])
+				LL::insert(transforms![":", WRAPFN, "(", ident, ")"])
 			}
 			Ty::SourceTag => LL::insert(transforms![
 				"/*scramtag ",
@@ -313,12 +314,12 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 				&flags.sourcetag,
 				"*/"
 			]),
-			Ty::ImportFn => LL::replace(transforms![&cfg.importfn, "(\"", &flags.base_literal, "\","]),
-			Ty::MetaFn => LL::replace(transforms![&cfg.metafn, "(import.meta,\"", &flags.base_literal, "\")"]),
-			Ty::CallFnPrelude => LL::replace(transforms!["(", &cfg.tempreceiverid, "="]),
+			Ty::ImportFn => LL::replace(transforms![IMPORTFN, "(\"", &flags.base_literal, "\","]),
+			Ty::MetaFn => LL::replace(transforms![METAFN, "(import.meta,\"", &flags.base_literal, "\")"]),
+			Ty::CallFnPrelude => LL::replace(transforms!["(", TEMPRECEIVERID, "="]),
 			Ty::CallFnLeft { computed, optional, optional_call, throws } => {
 				let access: &str = if computed { "[" } else { "." };
-				let r = &cfg.tempreceiverid;
+				let r = TEMPRECEIVERID;
 
 				// a `?.` on this link short circuits the call, so the lookup
 				// past the guard is an ordinary one: a method that is not
@@ -333,30 +334,30 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 				// of its own and reassign the receiver slot under this one
 				match (optional, optional_call) {
 					(false, false) => LL::replace(transforms![
-						",", &cfg.callfn, "(", r, ",", r, access
+						",", CALLFN, "(", r, ",", r, access
 					]),
 					(true, false) => LL::replace(transforms![
 						",", r, "==null?", short_circuit(throws), ":",
-						&cfg.callfn, "(", r, ",", r, access
+						CALLFN, "(", r, ",", r, access
 					]),
 					(false, true) => LL::replace(transforms![
-						",", &cfg.tempcalleeid, "=[", r, ",", r, access
+						",", TEMPCALLEEID, "=[", r, ",", r, access
 					]),
 					(true, true) => LL::replace(transforms![
-						",", r, "==null?void 0:(", &cfg.tempcalleeid, "=[",
+						",", r, "==null?void 0:(", TEMPCALLEEID, "=[",
 						r, ",", r, access
 					]),
 				}
 			},
 			Ty::CallFnRight { computed, optional_call } => {
-				let c = &cfg.tempcalleeid;
+				let c = TEMPCALLEEID;
 
 				if optional_call {
 					// both halves are read back before any argument can run
 					// code and park something else
 					LL::replace(transforms![
 						if computed { "]]," } else { "]," },
-						c, "[1]==null?void 0:", &cfg.callfn, "(",
+						c, "[1]==null?void 0:", CALLFN, "(",
 						c, "[0],", c, "[1],"
 					])
 				} else {
@@ -364,7 +365,7 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 				}
 			},
 			Ty::ChainGuard { computed, throws } => {
-				let r = &cfg.tempreceiverid;
+				let r = TEMPRECEIVERID;
 
 				LL::replace(transforms![
 					",", r, "==null?", short_circuit(throws), ":(", r, "=", r,
@@ -375,28 +376,28 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 				// a `?.` on the call short circuits on the callee itself, so
 				// it is parked before the arguments are evaluated
 				if optional_call {
-					LL::replace(transforms!["(", &cfg.tempcalleeid, "="])
+					LL::replace(transforms!["(", TEMPCALLEEID, "="])
 				} else {
 					// the space keeps the helper from running into a keyword the
 					// callee followed with no space of its own: `return(0,f)()`
-					LL::replace(transforms![" ", &cfg.callfn, "(", receiver.as_str(), ","])
+					LL::replace(transforms![" ", CALLFN, "(", receiver.as_str(), ","])
 				}
 			}
 			Ty::LiteralCallFnRight { receiver } => {
-				let c = &cfg.tempcalleeid;
+				let c = TEMPCALLEEID;
 
 				LL::replace(transforms![
-					",", c, "==null?void 0:", &cfg.callfn, "(",
+					",", c, "==null?void 0:", CALLFN, "(",
 					receiver.as_str(), ",", c, ","
 				])
 			}
 			// worth what was assigned, whether or not it was the location
 			Ty::AssignmentLeft { name, op: AssignmentOperator::Assign } => LL::replace(transforms![
-				"((t)=>(", &cfg.trysetfn, "(", name, ",\"=\",t)||(", name, "=t),t))("
+				"((t)=>(", TRYSETFN, "(", name, ",\"=\",t)||(", name, "=t),t))("
 			]),
 			Ty::AssignmentLeft { name, op } => LL::replace(transforms![
 				"((t)=>",
-				&cfg.trysetfn,
+				TRYSETFN,
 				"(",
 				name,
 				",\"",
@@ -525,9 +526,8 @@ impl<'alloc: 'data, 'data> JsChanges<'alloc, 'data> {
 	pub fn perform(
 		&mut self,
 		js: &'data str,
-		cfg: &'data Config,
 		flags: &'data Flags,
 	) -> Result<TransformResult<'alloc>, RewriterError> {
-		Ok(self.inner.perform(js, &(cfg, flags), true)?)
+		Ok(self.inner.perform(js, &flags, true)?)
 	}
 }

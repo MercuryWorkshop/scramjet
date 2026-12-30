@@ -21,7 +21,7 @@ use oxc::{
 };
 
 use crate::{
-	cfg::{Config, Flags, IncumbencyMode, UrlRewriter}, changes::{CallReceiver, JsChanges}, rewrite::rewrite,
+	cfg::{Flags, IncumbencyMode, UrlRewriter}, changes::{CallReceiver, JsChanges}, globals::TEMPLOCID, rewrite::rewrite,
 };
 
 /// Whether evaluating `expr` can short circuit the optional chain it is part of: a `?.` anywhere in it that is
@@ -78,7 +78,6 @@ where
 	pub jschanges: JsChanges<'alloc, 'data>,
 	pub error: Option<Box<dyn Error + Sync + Send>>,
 
-	pub config: &'data Config,
 	pub rewriter: &'data E,
 	pub flags: Flags,
 
@@ -103,12 +102,12 @@ where
 	}
 
 	fn rewrite_url(&mut self, url: &StringLiteral<'data>, module: bool) {
-		let mut builder = StringBuilder::from_str_in(&self.config.prefix, self.alloc);
+		let mut builder = StringBuilder::from_str_in(&self.flags.prefix, self.alloc);
 		if self.error.is_some() {
 			builder.push_str("__URL_REWRITER_ALREADY_ERRORED__");
 		} else if let Err(err) =
 			self.rewriter
-				.rewrite(self.config, &self.flags, &url.value, &mut builder, module)
+				.rewrite(&self.flags, &url.value, &mut builder, module)
 		{
 			self.error.replace(err);
 			builder.push_str("__URL_REWRITER_ERROR__");
@@ -187,7 +186,7 @@ where
 				AssignmentTarget::AssignmentTargetIdentifier(i) => {
 					if i.name == "location" {
 						self.jschanges.add(rewrite!(i.span, TempVar));
-						restids.push(self.alloc.alloc_str(&self.config.templocid).into());
+						restids.push(self.alloc.alloc_str(TEMPLOCID).into());
 						*location_assigned = true;
 					} else {
 						restids.push(i.name);
@@ -406,7 +405,7 @@ where
 						BindingPatternKind::BindingIdentifier(i) => {
 							if no_shadow && i.name == "location" {
 								self.jschanges.add(rewrite!(i.span, TempVar));
-								restids.push(self.alloc.alloc_str(&self.config.templocid).into());
+								restids.push(self.alloc.alloc_str(TEMPLOCID).into());
 								*location_assigned = true;
 							} else {
 								restids.push(i.name);

@@ -2,7 +2,7 @@ use std::error::Error;
 
 use js::{
 	RewriteResult, Rewriter,
-	cfg::{Config, Flags, UrlRewriter},
+	cfg::{Flags, UrlRewriter},
 };
 use js_sys::{Function, Object, Uint8Array, encode_uri_component};
 use oxc::allocator::StringBuilder;
@@ -55,7 +55,6 @@ pub struct WasmUrlRewriter(Function);
 impl UrlRewriter for WasmUrlRewriter {
 	fn rewrite(
 		&self,
-		_cfg: &Config,
 		flags: &Flags,
 		url: &str,
 		builder: &mut StringBuilder,

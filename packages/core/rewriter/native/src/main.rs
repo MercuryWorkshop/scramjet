@@ -17,38 +17,6 @@ mod test_runner;
 pub struct RewriterOptions {
 	#[clap(long, default_value = "/scrammedjet/")]
 	prefix: String,
-	#[clap(long, default_value = "$wrap")]
-	wrapfn: String,
-	#[clap(long, default_value = "$sj_")]
-	wrappropertybase: String,
-	#[clap(long, default_value = "$prop")]
-	wrappropertyfn: String,
-	#[clap(long, default_value = "$call")]
-	callfn: String,
-	#[clap(long, default_value = "$clean")]
-	cleanrestfn: String,
-	#[clap(long, default_value = "$import")]
-	importfn: String,
-	#[clap(long, default_value = "$rewrite")]
-	rewritefn: String,
-	#[clap(long, default_value = "$meta")]
-	metafn: String,
-	#[clap(long, default_value = "$pushsourcemap")]
-	pushsourcemapfn: String,
-	#[clap(long, default_value = "$registerrealm")]
-	registerrealmfn: String,
-
-	#[clap(long, default_value = "$tryset")]
-	trysetfn: String,
-	#[clap(long, default_value = "$temploc")]
-	templocid: String,
-	#[clap(long, default_value = "$tempreceiver")]
-	tempreceiverid: String,
-	#[clap(long, default_value = "$tempcallee")]
-	tempcalleeid: String,
-	#[clap(long, default_value = "$tempunused")]
-	tempunusedid: String,
-
 	#[clap(long, default_value = "https://google.com/glorngle/si.js")]
 	base: String,
 	#[clap(long, default_value = "glongle1")]

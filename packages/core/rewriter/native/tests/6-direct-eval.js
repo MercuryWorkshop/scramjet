@@ -1,5 +1,5 @@
 let rewrites = 0
-function $rewrite(js) {
+function $scramjet$rewrite(js) {
 	rewrites++
 	return js
 }

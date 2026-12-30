@@ -50,6 +50,7 @@ import {
 	isModuleScriptType,
 	isScriptType,
 } from "@/shared/mime";
+import { globals } from "@/shared/globals";
 
 export type ForeignContext = "svg" | "math" | "html";
 
@@ -951,7 +952,7 @@ function traverseParsedHtml(
 				meta,
 				false,
 				undefined,
-				eventHandlerPrelude(context, node.name, attr)
+				eventHandlerPrelude(node.name, attr)
 			) as string;
 		}
 	}
@@ -1103,7 +1104,6 @@ const windowHandlerElements = ["body", "frameset"];
  * an assignment there would replace `window.event`.
  */
 export function eventHandlerPrelude(
-	context: ScramjetContext,
 	element: string,
 	attribute: string
 ): string {
@@ -1114,7 +1114,7 @@ export function eventHandlerPrelude(
 		return "";
 	}
 
-	const standin = context.config.globals.standinfn;
+	const standin = globals.standinfn;
 
 	return `if((event=${standin}(event))===${standin})return;`;
 }

@@ -11,6 +11,7 @@ import {
 import { nullArray } from "@/shared/htmlparser/safe";
 import { base64ToBytes } from "@/shared/util";
 import { ProxyCtx, ScramjetClient } from "@client/index";
+import { globals } from "@/shared/globals";
 
 enum RewriteType {
 	Insert = 0,
@@ -217,7 +218,7 @@ export const enabled = (client: ScramjetClient) =>
 
 export default function (client: ScramjetClient, self: Self) {
 	// a script rewritten outside the client pushes its own sourcemap
-	Object_defineProperty(self, client.config.globals.pushsourcemapfn, {
+	Object_defineProperty(self, globals.pushsourcemapfn, {
 		value: (buf: string | Uint8Array, tag: string) => {
 			// const before = performance.now();
 			registerRewrites(client, buf, tag);

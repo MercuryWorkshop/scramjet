@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use bytes::Buf;
 use js::{
 	RewriteResult, Rewriter,
-	cfg::{Config, Flags, UrlRewriter},
+	cfg::{Flags, UrlRewriter},
 };
 use oxc::allocator::{Allocator, StringBuilder};
 use url::Url;
@@ -17,7 +17,6 @@ struct NativeUrlRewriter;
 impl UrlRewriter for NativeUrlRewriter {
 	fn rewrite(
 		&self,
-		_cfg: &Config,
 		flags: &Flags,
 		url: &str,
 		builder: &mut StringBuilder,
@@ -67,27 +66,8 @@ impl NativeRewriter {
 			.rewrite(
 				&self.alloc,
 				data,
-				Config {
-					prefix: cfg.prefix.clone(),
-
-					wrapfn: cfg.wrapfn.clone(),
-					wrappropertybase: cfg.wrappropertybase.clone(),
-					wrappropertyfn: cfg.wrappropertyfn.clone(),
-					callfn: cfg.callfn.clone(),
-					cleanrestfn: cfg.cleanrestfn.clone(),
-					importfn: cfg.importfn.clone(),
-					rewritefn: cfg.rewritefn.clone(),
-					metafn: cfg.metafn.clone(),
-					pushsourcemapfn: cfg.pushsourcemapfn.clone(),
-					registerrealmfn: cfg.registerrealmfn.clone(),
-
-					trysetfn: cfg.trysetfn.clone(),
-					templocid: cfg.templocid.clone(),
-					tempreceiverid: cfg.tempreceiverid.clone(),
-					tempcalleeid: cfg.tempcalleeid.clone(),
-					tempunusedid: cfg.tempunusedid.clone(),
-				},
 				Flags {
+					prefix: cfg.prefix.clone(),
 					base: cfg.base.clone(),
 					base_literal: js::cfg::escape_js_string(&cfg.base),
 					sourcetag: cfg.sourcetag.clone(),

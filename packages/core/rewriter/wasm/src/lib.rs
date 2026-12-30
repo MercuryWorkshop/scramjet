@@ -1,7 +1,7 @@
 pub mod error;
 
 use error::{Result, RewriterError};
-use js::cfg::{Config, Flags, IncumbencyMode};
+use js::cfg::{Flags, IncumbencyMode};
 use js_sys::{Object, Reflect};
 use jsr::{JsRewriter, JsRewriterOutput, create_js, create_js_output};
 use oxc::allocator::Allocator;
@@ -48,31 +48,9 @@ fn set_obj(obj: &Object, k: &str, v: &JsValue) -> Result<()> {
 	}
 }
 
-fn get_js_config(config: &Object) -> Result<Config> {
-	Ok(Config {
-		prefix: get_str(config, "prefix")?,
-
-		wrapfn: get_str(config, "wrapfn")?,
-		wrappropertybase: get_str(config, "wrappropertybase")?,
-		wrappropertyfn: get_str(config, "wrappropertyfn")?,
-		callfn: get_str(config, "callfn")?,
-		cleanrestfn: get_str(config, "cleanrestfn")?,
-		importfn: get_str(config, "importfn")?,
-		rewritefn: get_str(config, "rewritefn")?,
-		metafn: get_str(config, "metafn")?,
-		pushsourcemapfn: get_str(config, "pushsourcemapfn")?,
-		registerrealmfn: get_str(config, "registerrealmfn")?,
-
-		trysetfn: get_str(config, "trysetfn")?,
-		templocid: get_str(config, "templocid")?,
-		tempreceiverid: get_str(config, "tempreceiverid")?,
-		tempcalleeid: get_str(config, "tempcalleeid")?,
-		tempunusedid: get_str(config, "tempunusedid")?,
-	})
-}
-
 fn get_js_flags(obj: &Object, base: String, is_module: bool) -> Result<Flags> {
 	Ok(Flags {
+		prefix: get_str(obj, "prefix")?,
 		base_literal: js::cfg::escape_js_string(&base),
 		base,
 		sourcetag: scramtag(),
@@ -112,7 +90,6 @@ impl Rewriter {
 	#[wasm_bindgen]
 	pub fn rewrite_js(
 		&mut self,
-		jsconfig: &Object,
 		jsflags: &Object,
 		encode_url: Object,
 		js: String,
@@ -120,11 +97,10 @@ impl Rewriter {
 		url: String,
 		module: bool,
 	) -> Result<JsRewriterOutput> {
-		let config = get_js_config(jsconfig)?;
 		let flags = get_js_flags(jsflags, base, module)?;
 		let rewriter = get_url_rewriter(encode_url)?;
 
-		let out = match self.js.rewrite(&self.alloc, &js, config, flags, &rewriter) {
+		let out = match self.js.rewrite(&self.alloc, &js, flags, &rewriter) {
 			Ok(x) => x,
 			Err(x) => {
 				self.alloc.reset();
@@ -141,7 +117,6 @@ impl Rewriter {
 	#[wasm_bindgen]
 	pub fn rewrite_js_bytes(
 		&mut self,
-		jsconfig: &Object,
 		jsflags: &Object,
 		encode_url: Object,
 		js: Vec<u8>,
@@ -152,7 +127,7 @@ impl Rewriter {
 		// SAFETY: we know the js is a valid utf-8 string
 		let js = unsafe { std::string::String::from_utf8_unchecked(js) };
 
-		self.rewrite_js(jsconfig, jsflags, encode_url, js, base, url, module)
+		self.rewrite_js(jsflags, encode_url, js, base, url, module)
 	}
 
 }

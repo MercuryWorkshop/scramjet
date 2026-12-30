@@ -147,11 +147,7 @@ export class ScramjetFetchHandler extends EventTarget {
 	rewriteFingerprint(url: string): string {
 		const { config, interface: iface } = this.context;
 
-		return JSON_stringify([
-			config.flags,
-			config.globals,
-			iface.codecEncode(url),
-		]);
+		return JSON_stringify([config.flags, iface.codecEncode(url)]);
 	}
 
 	public fetchDataUrl: (dataUrl: string) => Promise<Response>;

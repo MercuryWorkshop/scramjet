@@ -15,7 +15,7 @@ pub(crate) use rewrite;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum RewriteType<'alloc: 'data, 'data> {
-	/// `(cfg.wrapfn(ident))` | `cfg.wrapfn(ident)`
+	/// `(wrapfn(ident))` | `wrapfn(ident)`
 	WrapFn {
 		enclose: bool,
 	},
@@ -23,14 +23,14 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 	// `new Foo()` -> `new (Foo)()`
 	WrapNew,
 
-	/// `(cfg.importfn("cfg.base"))`
+	/// `(importfn("cfg.base"))`
 	ImportFn,
-	/// `cfg.metafn("cfg.base")`
+	/// `metafn("cfg.base")`
 	MetaFn,
 
 	/// `object.method(...args)` ->
-	/// `($r = object, cfg.callfn($r, $r.method, ...args))`,
-	/// where `$r` is `cfg.tempreceiverid`
+	/// `($r = object, callfn($r, $r.method, ...args))`,
+	/// where `$r` is `tempreceiverid`
 	MemberCallFn {
 		args: Option<Span>,
 		object: Span,
@@ -52,7 +52,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 		/// the call's own `?.`, as in `f?.()`
 		optional_call: bool,
 	},
-	/// `,${cfg.tempreceiverid}==null?void 0:(${cfg.tempreceiverid}=${cfg.tempreceiverid}.`
+	/// `,${tempreceiverid}==null?void 0:(${tempreceiverid}=${tempreceiverid}.`
 	ChainGuard {
 		computed: bool,
 		throws: bool,
@@ -67,7 +67,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 		ident: Atom<'data>,
 		tempvar: bool,
 	},
-	// `location` -> `cfg.templocid`
+	// `location` -> `templocid`
 	TempVar,
 
 	WrapObjectAssignment {
@@ -84,7 +84,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 	ScramErr {
 		ident: Atom<'data>,
 	},
-	/// `eval(cfg.rewritefn(inner))`
+	/// `eval(rewritefn(inner))`
 	Eval {
 		inner: Span,
 	},
@@ -94,7 +94,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 		rhs: Span,
 		op: AssignmentOperator,
 	},
-	/// `ident,` -> `ident: cfg.wrapfn(ident),`
+	/// `ident,` -> `ident: wrapfn(ident),`
 	ShorthandObj {
 		name: Atom<'data>,
 	},
@@ -102,7 +102,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 	/// `;`
 	Semicolon,
 
-	// ;cfg.cleanrestfn(restids[0]); cfg.cleanrestfn(restid[1]);
+	// ;cleanrestfn(restids[0]); cleanrestfn(restid[1]);
 	CleanFunction {
 		restids: Vec<Atom<'data>>,
 		expression: bool,
@@ -110,7 +110,7 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 		wrap: bool,
 		declare_local_location: bool,
 	},
-	/// `var location = ...` -> `var cfg.temploc = ..., cfg.tempunused = (cfg.cleanrestfn(restids[0]),cfg.trysetfn(location,"=",cfg.temploc)||location=cfg.temploc)`
+	/// `var location = ...` -> `var cfg.temploc = ..., cfg.tempunused = (cleanrestfn(restids[0]),trysetfn(location,"=",cfg.temploc)||location=cfg.temploc)`
 	CleanVariableDeclaration {
 		restids: Vec<Atom<'data>>,
 		location_assigned: bool,

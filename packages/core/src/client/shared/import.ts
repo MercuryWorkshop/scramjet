@@ -11,6 +11,7 @@ import {
 	Object_entries,
 	Promise_reject,
 } from "@/shared/snapshot";
+import { globals } from "@/shared/globals";
 
 const isObject = (value: unknown): value is object =>
 	(typeof value === "object" && value !== null) || typeof value === "function";
@@ -96,7 +97,7 @@ export default function (client: ScramjetClient, self: Self) {
 	const resolve = (specifier: string, base: string): ModuleResolution =>
 		resolveModuleSpecifier(importMaps(), specifier, base);
 
-	Object_defineProperty(self, client.config.globals.importfn, {
+	Object_defineProperty(self, globals.importfn, {
 		/**
 		 * https://tc39.es/ecma262/#sec-evaluate-import-call - the specifier is
 		 * converted to a string, then the options are read, then the specifier
@@ -152,7 +153,7 @@ export default function (client: ScramjetClient, self: Self) {
 		configurable: false,
 		enumerable: false,
 	});
-	Object_defineProperty(self, client.config.globals.metafn, {
+	Object_defineProperty(self, globals.metafn, {
 		value: function (metaobj: any, base: string) {
 			metaobj.url = base;
 			// https://html.spec.whatwg.org/multipage/webappapis.html#hostgetimportmetaproperties

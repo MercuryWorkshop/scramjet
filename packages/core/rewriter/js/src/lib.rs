@@ -9,11 +9,13 @@ use thiserror::Error;
 
 pub mod cfg;
 mod changes;
+mod globals;
 mod rewrite;
 mod visitor;
 
-use cfg::{Config, Flags, IncumbencyMode, UrlRewriter};
+use cfg::{Flags, IncumbencyMode, UrlRewriter};
 use changes::JsChanges;
+use globals::{PUSHSOURCEMAPFN, REGISTERREALMFN};
 use visitor::Visitor;
 
 #[derive(Error, Debug)]
@@ -152,11 +154,11 @@ fn push_base64(out: &mut String, bytes: &[u8]) {
 /// instead. A lexical declaration's completion is empty, and so is the block
 /// around it, which keeps the binding out of the script's scope.
 /// https://tc39.es/ecma262/#sec-block-runtime-semantics-evaluation
-fn build_prelude(config: &Config, flags: &Flags, sourcemap: &[u8]) -> String {
+fn build_prelude(flags: &Flags, sourcemap: &[u8]) -> String {
 	let mut calls = std::vec::Vec::new();
 
 	if flags.do_sourcemaps && flags.inline_sourcemap {
-		let mut call = format!("{}(\"", config.pushsourcemapfn);
+		let mut call = format!("{PUSHSOURCEMAPFN}(\"");
 		push_base64(&mut call, sourcemap);
 		call.push_str(&format!("\",\"{}\")", flags.sourcetag));
 		calls.push(call);
@@ -164,8 +166,8 @@ fn build_prelude(config: &Config, flags: &Flags, sourcemap: &[u8]) -> String {
 
 	if flags.incumbency == IncumbencyMode::Pst {
 		calls.push(format!(
-			"{}(\"{}\",\"{}\")",
-			config.registerrealmfn, flags.script_id, flags.sourcetag
+			"{REGISTERREALMFN}(\"{}\",\"{}\")",
+			flags.script_id, flags.sourcetag
 		));
 	}
 
@@ -187,7 +189,6 @@ impl Rewriter {
 		&'data self,
 		alloc: &'alloc Allocator,
 		js: &'data str,
-		config: Config,
 		flags: Flags,
 		rewriter: &E,
 	) -> Result<RewriteResult<'alloc>, RewriterError> {
@@ -224,7 +225,6 @@ impl Rewriter {
 			jschanges,
 			error: None,
 
-			config: &config,
 			rewriter: rewriter,
 			flags,
 
@@ -237,7 +237,7 @@ impl Rewriter {
 		}
 		let mut jschanges = visitor.jschanges;
 
-		let changed = jschanges.perform(js, &config, &visitor.flags)?;
+		let changed = jschanges.perform(js, &visitor.flags)?;
 
 		let sourcemap: Vec<'alloc, u8> = changed.map;
 
@@ -249,7 +249,7 @@ impl Rewriter {
 		let prelude = if js.is_empty() {
 			String::new()
 		} else {
-			let mut prelude = build_prelude(&config, &visitor.flags, &sourcemap);
+			let mut prelude = build_prelude(&visitor.flags, &sourcemap);
 			prelude.push_str(&visitor.flags.handler_prelude);
 			prelude
 		};

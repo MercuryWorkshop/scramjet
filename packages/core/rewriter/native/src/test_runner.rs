@@ -55,30 +55,30 @@ mod test {
 			.eval(Source::from_bytes(
 				br#"
 const self = window;
-function $wrap(val) {
+function $scramjet$wrap(val) {
 	if (val === window || val == "location" || val == top) return "";
 
     return val;
 }
 
-function $prop(prop) {
+function $scramjet$prop(prop) {
     if (prop === "location" || prop === "top" || prop === "eval") {
-        return "$sj_"+prop
+        return "$scramjet__"+prop
     }
     return prop
 }
 
-const $gwrap = $wrap;
+const $gwrap = $scramjet$wrap;
 
 function assert(val) {
 	if (!val) fail();
 }
 
-function $tryset(target, op, value) {
+function $scramjet$tryset(target, op, value) {
     if (target == "location") return true;
     return false;
 }
-function $clean() {
+function $scramjet$clean() {
 
 }
 
@@ -158,7 +158,7 @@ function check(val) {
 		let rewritten = rewriter.rewrite("x = location;", &opts).unwrap();
 		assert_eq!(
 			std::str::from_utf8(&rewritten.js).unwrap(),
-			"x = $wrap(location);"
+			"x = $scramjet$wrap(location);"
 		);
 	}
 
@@ -168,22 +168,6 @@ function check(val) {
 
 		let opts = RewriterOptions {
 			prefix: String::from("/scrammedjet/"),
-			wrapfn: String::from("$wrap"),
-			wrappropertybase: String::from("$sj_"),
-			wrappropertyfn: String::from("$prop"),
-			callfn: String::from("$call"),
-			cleanrestfn: String::from("$clean"),
-			importfn: String::from("$import"),
-			rewritefn: String::from("$rewrite"),
-			metafn: String::from("$meta"),
-			pushsourcemapfn: String::from("$pushsourcemap"),
-			registerrealmfn: String::from("$registerrealm"),
-			trysetfn: String::from("$tryset"),
-			templocid: String::from("$temploc"),
-			tempreceiverid: String::from("$tempreceiver"),
-			tempcalleeid: String::from("$tempcallee"),
-			tempunusedid: String::from("$tempunused"),
-
 			base: String::from("https://google.com/glorngle/si.js"),
 			sourcetag: String::from("glongle1"),
 			is_module: false,

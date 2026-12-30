@@ -21,6 +21,7 @@ import {
 	drain,
 	Array_includes,
 } from "@/shared/snapshot";
+import { globals } from "@/shared/globals";
 
 export default function (client: ScramjetClient, self: Self) {
 	/** The origin of the stream a message is from, if an EventSource fired it. */
@@ -284,7 +285,7 @@ export default function (client: ScramjetClient, self: Self) {
 
 			return result === DROP ? standin : result;
 		};
-		Object_defineProperty(self, client.config.globals.standinfn, {
+		Object_defineProperty(self, globals.standinfn, {
 			value: standin,
 			writable: false,
 			configurable: false,

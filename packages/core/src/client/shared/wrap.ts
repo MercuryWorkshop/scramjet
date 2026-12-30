@@ -9,6 +9,7 @@ import {
 	drain,
 	String_startsWith,
 } from "@/shared/snapshot";
+import { globals } from "@/shared/globals";
 
 export function createWrapFn(client: ScramjetClient, self: GlobalThis) {
 	let wrappedParent: Window | null = null;
@@ -65,7 +66,7 @@ export function createWrapFn(client: ScramjetClient, self: GlobalThis) {
 export const order = 4;
 export default function (client: ScramjetClient, self: GlobalThis) {
 	// a temporary slot that $call can use to store the receiver
-	Object_defineProperty(self, client.config.globals.tempreceiverid, {
+	Object_defineProperty(self, globals.tempreceiverid, {
 		value: undefined,
 		writable: true,
 		configurable: false,
@@ -74,20 +75,20 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 
 	// the same, for the callee of an optional call, which has to be parked
 	// before the arguments are evaluated so that a nullish one can skip them
-	Object_defineProperty(self, client.config.globals.tempcalleeid, {
+	Object_defineProperty(self, globals.tempcalleeid, {
 		value: undefined,
 		writable: true,
 		configurable: false,
 		enumerable: false,
 	});
 
-	Object_defineProperty(self, client.config.globals.wrapfn, {
+	Object_defineProperty(self, globals.wrapfn, {
 		value: client.wrapfn,
 		writable: false,
 		configurable: false,
 		enumerable: false,
 	});
-	Object_defineProperty(self, client.config.globals.wrappropertyfn, {
+	Object_defineProperty(self, globals.wrappropertyfn, {
 		value: function (str) {
 			if (
 				str === "location" ||
@@ -95,7 +96,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 				str === "top" ||
 				str === "eval"
 			)
-				return client.config.globals.wrappropertybase + str;
+				return globals.wrappropertybase + str;
 
 			return str;
 		},
@@ -103,7 +104,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 		configurable: false,
 		enumerable: false,
 	});
-	Object_defineProperty(self, client.config.globals.cleanrestfn, {
+	Object_defineProperty(self, globals.cleanrestfn, {
 		value: function (_obj) {
 			// TODO
 		},
@@ -114,7 +115,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 
 	Object_defineProperty(
 		self.Object.prototype,
-		client.config.globals.wrappropertybase + "location",
+		globals.wrappropertybase + "location",
 		{
 			get: function () {
 				// if (this.location.constructor.toString().includes("Location")) {
@@ -139,7 +140,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 	);
 	Object_defineProperty(
 		self.Object.prototype,
-		client.config.globals.wrappropertybase + "parent",
+		globals.wrappropertybase + "parent",
 		{
 			get: function () {
 				return client.wrapfn(this.parent);
@@ -154,7 +155,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 	);
 	Object_defineProperty(
 		self.Object.prototype,
-		client.config.globals.wrappropertybase + "top",
+		globals.wrappropertybase + "top",
 		{
 			get: function () {
 				return client.wrapfn(this.top);
@@ -168,7 +169,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 	);
 	Object_defineProperty(
 		self.Object.prototype,
-		client.config.globals.wrappropertybase + "eval",
+		globals.wrappropertybase + "eval",
 		{
 			get: function () {
 				return client.wrapfn(this.eval);
@@ -185,7 +186,7 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 	// ((t)=>($scramjet$tryset(location,"=",t)||(location=t),t))(...);
 	// it has to be a discrete function because there's always the possibility that "location" is a local variable
 	// we have to use an IIFE to avoid duplicating side-effects in the getter
-	Object_defineProperty(self, client.config.globals.trysetfn, {
+	Object_defineProperty(self, globals.trysetfn, {
 		value: function (lhs: any, op: string, rhs: any) {
 			// the real location, whose own setter resolves against the proxy's URL
 			const owner = client.box.locations.get(lhs);

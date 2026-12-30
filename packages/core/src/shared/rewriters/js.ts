@@ -55,6 +55,7 @@ function rewriteJsWasm(
 	// the one flag that is not a boolean, and the rewriter wants the mode this
 	// engine can actually do rather than the one that was configured
 	flagsobj["incumbency"] = incumbencyMode(context);
+	flagsobj["prefix"] = context.prefix.pathname;
 	flagsobj["inlineSourcemap"] = inlineSourcemap;
 	const scriptId = genScriptId();
 	flagsobj["scriptId"] = scriptId;
@@ -66,13 +67,8 @@ function rewriteJsWasm(
 	try {
 		let out: JsRewriterOutput;
 		const before = Performance_now();
-		const globals = {
-			...context.config.globals,
-			prefix: context.prefix.pathname,
-		};
 		if (typeof input === "string") {
 			out = rewriter.rewrite_js(
-				globals,
 				flagsobj,
 				context.interface.codecEncode,
 				input,
@@ -82,7 +78,6 @@ function rewriteJsWasm(
 			);
 		} else {
 			out = rewriter.rewrite_js_bytes(
-				globals,
 				flagsobj,
 				context.interface.codecEncode,
 				input,

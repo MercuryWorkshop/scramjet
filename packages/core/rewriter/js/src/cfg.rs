@@ -6,33 +6,11 @@ use thiserror::Error as ThisError;
 pub trait UrlRewriter {
 	fn rewrite(
 		&self,
-		cfg: &Config,
 		flags: &Flags,
 		url: &str,
 		builder: &mut StringBuilder,
 		module: bool,
 	) -> Result<(), Box<dyn Error + Sync + Send>>;
-}
-
-pub struct Config {
-	pub prefix: String,
-
-	pub wrapfn: String,
-	pub wrappropertybase: String,
-	pub wrappropertyfn: String,
-	pub callfn: String,
-	pub cleanrestfn: String,
-	pub importfn: String,
-	pub rewritefn: String,
-	pub metafn: String,
-	pub pushsourcemapfn: String,
-	pub registerrealmfn: String,
-
-	pub trysetfn: String,
-	pub templocid: String,
-	pub tempreceiverid: String,
-	pub tempcalleeid: String,
-	pub tempunusedid: String,
 }
 
 /// How a stack frame is traced back to the script that owns it, which is what
@@ -92,6 +70,7 @@ pub fn escape_js_string(s: &str) -> String {
 
 #[derive(Debug)]
 pub struct Flags {
+	pub prefix: String,
 	pub base: String,
 	/// `base`, escaped with [`escape_js_string`] for the string literals the
 	/// rewrite puts it in. Fragments are not percent-encoded for `\` or `'`,
