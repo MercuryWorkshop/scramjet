@@ -192,7 +192,6 @@ function check(val) {
 			do_sourcemaps: false,
 			inline_sourcemap: false,
 			disable_computed_wrap: false,
-			destructure_rewrites: true,
 			incumbency: IncumbencyMode::None,
 		};
 

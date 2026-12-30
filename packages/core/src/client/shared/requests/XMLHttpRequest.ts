@@ -37,10 +37,9 @@ export default function (client: ScramjetClient) {
 			if (arguments.length < 3) return super.open(method, rewritten);
 
 			if (isAsync === false) {
-				// not a scramjet limitation: Chromium has removed synchronous XHR
-				// outright, so refusing it here is what the page would see from the
-				// browser anyway. the xhr spec still allows it from a document
-				// https://xhr.spec.whatwg.org/#the-open()-method
+				// a scramjet limitation: browsers still do it, but a document's
+				// goes past the service worker, so the proxy never sees it. A
+				// worker's does reach it, and could be let through
 				throw client.errors.domException("InvalidAccessError", {
 					execute: "open",
 					on: "XMLHttpRequest",

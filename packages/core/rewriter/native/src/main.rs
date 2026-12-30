@@ -64,8 +64,6 @@ pub struct RewriterOptions {
 	inline_sourcemap: bool,
 	#[clap(long, default_value_t = false)]
 	disable_computed_wrap: bool,
-	#[clap(long, default_value_t = false)]
-	destructure_rewrites: bool,
 	#[clap(long, default_value = "none")]
 	incumbency: IncumbencyMode,
 }

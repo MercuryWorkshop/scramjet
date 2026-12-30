@@ -39,19 +39,16 @@ export interface ScramjetVersionInfo {
 export type IncumbencyMode = "pst" | "stamp" | "lazystamp" | "none";
 
 export type ScramjetFlags = {
-	syncxhr: boolean;
 	disableComputedWrap: boolean;
 	rewriterLogs: boolean;
 	captureErrors: boolean;
 	cleanErrors: boolean;
 	sourcemaps: boolean;
-	destructureRewrites: boolean;
 	allowInvalidJs: boolean;
 	debugTrampolines: boolean;
 	debugSourceURL: boolean;
 	antiAntiDebugger: boolean;
 	incumbency: IncumbencyMode;
-	encapsulateWorkers: boolean;
 };
 
 export interface ScramjetConfig {
