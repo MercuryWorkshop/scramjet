@@ -174,6 +174,17 @@ describe("API", () => {
         expect(called).toBe(true);
     });
 
+    it("should lowercase only ASCII in attribute names", () => {
+        const onattribute = vi.fn();
+        new Parser({ onattribute }).end("<a HREF=1 Я=2 \u212a=3>");
+
+        expect(onattribute.mock.calls.map(([name]) => name)).toEqual([
+            "href",
+            "Я",
+            "\u212a",
+        ]);
+    });
+
     it("should parse <__proto__> (#387)", () => {
         const p = new Parser(null);
 

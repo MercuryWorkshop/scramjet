@@ -759,7 +759,7 @@ export class Parser implements Callbacks {
         const name = this.getSlice(start, endIndex);
 
         this.attribname = this.lowerCaseAttributeNames
-            ? String_toLowerCase(name)
+            ? asciiLower(name)
             : name;
     }
 
