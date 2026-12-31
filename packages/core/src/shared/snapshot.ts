@@ -486,6 +486,13 @@ export type _WeakSet<T extends WeakKey> = Wrapped<WeakSet<T>>;
 export const _WeakMap = makeWrap(globalThis.WeakMap);
 // only the *key* is weakly held, so the value takes no constraint
 export type _WeakMap<K extends WeakKey, V> = Wrapped<WeakMap<K, V>>;
+// written out, as `makeWrap` would lose the target's type
+export const _WeakRef = makeWrap(globalThis.WeakRef) as unknown as new <
+	T extends WeakKey,
+>(
+	target: T
+) => _WeakRef<T>;
+export type _WeakRef<T extends WeakKey> = Wrapped<WeakRef<T>>;
 export const _Uint8Array = makeWrap(globalThis.Uint8Array);
 export type _Uint8Array = Wrapped<Uint8Array>;
 export const _TextDecoder = makeWrap(globalThis.TextDecoder);

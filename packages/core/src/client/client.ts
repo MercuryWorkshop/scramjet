@@ -18,6 +18,8 @@ import {
 import { HtmlRewriterHooks, ScramjetContext, ScramjetHeaders } from "@/shared";
 import { iswindow } from "./entry";
 import { SingletonBox, type BrandCheck } from "./singletonbox";
+import type { SourceMap } from "./shared/sourcemaps";
+import type { CallSite } from "@/shared/incumbency";
 import { AttributeLayer } from "./attributes";
 import { rewriteJs } from "@rewriters/js";
 import { TextLayer } from "./text";
@@ -265,6 +267,13 @@ export class ScramjetClient {
 	meta: URLMeta;
 
 	box: SingletonBox;
+	/** Keeps the source maps of this realm's scripts: the box has them weakly. */
+	sourcemaps: _Set<SourceMap> = new _Set();
+	/**
+	 * `pst` mode: the own frame of each script whose hash isn't taken yet, by the
+	 * script's ID.
+	 */
+	pendingScripts: _Map<string, CallSite> = new _Map();
 
 	/** The attribute layer: every attribute read and write goes through it. */
 	attributes: AttributeLayer;
