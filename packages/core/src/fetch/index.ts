@@ -84,8 +84,6 @@ export interface ScramjetFetchParsed {
 	isModule: boolean;
 	/** a worker's own script, rather than a module it imports */
 	isWorkerScript: boolean;
-	/** What a classic script is read as when it doesn't say itself. */
-	scriptEncoding?: string;
 	isFakeDataURL: boolean;
 }
 

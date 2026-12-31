@@ -23,7 +23,7 @@ import {
 	parseRequest,
 } from "./parse";
 import { ScramjetHeaders } from "@/shared";
-import { isDocument, isRedirect, normalizeContentType } from "./util";
+import { isDocument, isRedirect } from "./util";
 import { rewriteBody } from "./body";
 import { Tap } from "@/Tap";
 import {
@@ -196,8 +196,8 @@ export async function doHandleFetch(
 		if (initiatorOriginUrl)
 			location.searchParams.set(QP.initiatorOrigin, initiatorOriginUrl.origin);
 		if (parsed.isModule) location.searchParams.set(QP.isModule, "module");
-		if (parsed.scriptEncoding)
-			location.searchParams.set(QP.encoding, parsed.scriptEncoding);
+		if (parsed.meta.encoding)
+			location.searchParams.set(QP.encoding, parsed.meta.encoding);
 		// a frame is still a frame after its redirect
 		if (parsed.isIframe) location.searchParams.set(QP.isIframe, "1");
 
@@ -205,14 +205,11 @@ export async function doHandleFetch(
 	}
 
 	if (response.body && !isRedirect(response)) {
-		responseBody = await rewriteBody(handler, request, parsed, response);
-
-		// What was rewritten is UTF-8 now. Normalize the Content-Type charset so
-		// the browser doesn't try to decode UTF-8 bytes with the original encoding.
-		normalizeContentType(
+		responseBody = await rewriteBody(
+			handler,
 			parsed,
-			responseHeaders,
-			responseBody !== response.body
+			response,
+			responseHeaders
 		);
 	}
 
@@ -317,22 +314,15 @@ async function handleBlobOrDataUrlFetch(
 		);
 	}
 
-	let body: BodyType;
-	if (response.body) {
-		body = await rewriteBody(
-			handler,
-			request,
-			parsed,
-			response as BareResponse
-		);
-	}
 	const headers = ScramjetHeaders.fromRawHeaders(response.rawHeaders);
-	// carried before the normalisation and the isolation headers below, so the
-	// page reads back what the blob or data URL actually declared
+	// carried before the rewrite and the isolation headers below change them, so
+	// the page reads back what the blob or data URL actually declared
 	attachCarriedHeaders(headers, response.rawHeaders);
 
-	// blob urls actually *can* set charsets, so we need to normalize them if it goes down the html path
-	normalizeContentType(parsed, headers, body !== response.body);
+	let body: BodyType;
+	if (response.body) {
+		body = await rewriteBody(handler, parsed, response, headers);
+	}
 	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
 
 	if (handler.crossOriginIsolated) {

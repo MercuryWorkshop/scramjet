@@ -1,6 +1,7 @@
 import { rewriteCss } from "@rewriters/css";
 import { rewriteHtml, rewriteSrcset } from "@rewriters/html";
 import {
+	fallbackEncoding,
 	frozenBaseUrl,
 	isFragmentOnly,
 	rewriteUrl,
@@ -12,8 +13,8 @@ import {
 import { ScramjetContext } from "@/shared";
 import { parseDeclarativeRefresh } from "./refresh";
 import { rewriteAllow } from "./allow";
-import { getEncoding } from "./sniffEncoding";
 import {
+	Array_includes,
 	_URL,
 	String_charCodeAt,
 	String_substring,
@@ -74,19 +75,16 @@ export function isFetchPreload(getAttr: (name: string) => string | null) {
 }
 
 /**
- * What a classic script is read as when neither its bytes nor its header say,
- * unless that is UTF-8. A script's preload has to have the script's URL.
- * https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
+ * The encoding for the URL of a link that preloads a script. With another URL
+ * than its script's, the script would be fetched twice.
  */
-export function scriptEncoding(
+export function linkEncoding(
 	getAttr: (name: string) => string | null,
 	meta: URLMeta
 ): string | undefined {
-	if (getAttr("rel") !== null && getAttr("as")?.toLowerCase() !== "script")
-		return undefined;
-	const encoding = getEncoding(getAttr("charset") ?? "") ?? meta.encoding;
+	const isText = getAttr("as")?.toLowerCase() === "script";
 
-	return encoding === "UTF-8" ? undefined : encoding;
+	return isText ? fallbackEncoding(getAttr("charset"), meta) : undefined;
 }
 
 /** A value that is nothing but the whitespace HTML strips around a URL. */
@@ -119,6 +117,11 @@ type HtmlRule = {
 	 * SVG references, for which Chromium does fetch the page.
 	 */
 	unfetched?: (value: string) => boolean;
+	/**
+	 * Attributes `fn` reads beside its own. The page can set them after it, so
+	 * a change to one of these has `client/attributes` rewrite it again.
+	 */
+	dependsOn?: string[];
 	fn: (
 		value: string,
 		context: ScramjetContext,
@@ -138,6 +141,19 @@ export function applyHtmlRule(
 	if (rule.unfetched?.(value)) return value;
 
 	return rule.fn(value, context, meta, getAttr);
+}
+
+/** Whether `rule` rewrites the attribute `name` on the element `tag`. */
+export function ruleApplies(
+	rule: HtmlRule,
+	name: string,
+	tag: string
+): boolean {
+	const elements = rule[name];
+	// `fn` is a key of the rule like any other, and could be an attribute's name
+	if (!elements || typeof elements === "function") return false;
+
+	return elements === "*" || Array_includes(elements, tag);
 }
 
 export const htmlRules: HtmlRule[] = [
@@ -221,22 +237,18 @@ export const htmlRules: HtmlRule[] = [
 		href: ["base"],
 	},
 	{
-		fn: (value, context, meta, getAttr) => {
-			const isModule =
-				getAttr("type")?.toLowerCase() === "module" ||
-				getAttr("rel")?.toLowerCase() === "modulepreload";
-
-			return rewriteUrl(value, context, meta, {
-				isModule,
-				encoding: scriptEncoding(getAttr, meta),
-			});
-		},
+		fn: (value, context, meta, getAttr) =>
+			rewriteUrl(value, context, meta, {
+				isModule: getAttr("type")?.toLowerCase() === "module",
+				encoding: fallbackEncoding(getAttr("charset"), meta),
+			}),
+		dependsOn: ["type", "charset"],
 		unfetched: isBlank,
 
 		src: ["script"],
 		// an SVG script takes its source from `href`, not `src` - and it is a
 		// script like any other, run in the proxy's origin
-		href: ["link", "script"],
+		href: ["script"],
 		"xlink:href": ["script"],
 	},
 	{
@@ -286,12 +298,24 @@ export const htmlRules: HtmlRule[] = [
 		// A `fetch` preload keeps its digest: its body is not rewritten, and the
 		// `fetch()` it is for keeps its own `integrity`, which the browser only
 		// matches to a preload holding the same one - blanking this one would
-		// fetch everything twice. `client/attributes` re-runs this when `rel` or
-		// `as` changes, so the order they are set in does not matter
+		// fetch everything twice.
 		fn: (value, _context, _meta, getAttr) =>
 			isFetchPreload(getAttr) ? value : "",
+		dependsOn: ["rel", "as"],
 
 		integrity: ["script", "link"],
+	},
+	{
+		// after `integrity`: a link that is fetched again needs its new digest
+		fn: (value, context, meta, getAttr) =>
+			rewriteUrl(value, context, meta, {
+				isModule: getAttr("rel")?.toLowerCase() === "modulepreload",
+				encoding: linkEncoding(getAttr, meta),
+			}),
+		dependsOn: ["rel", "as", "charset"],
+		unfetched: isBlank,
+
+		href: ["link"],
 	},
 	{
 		fn: () => null,
@@ -395,6 +419,7 @@ export const htmlRules: HtmlRule[] = [
 				value.slice(refresh.urlEnd)
 			);
 		},
+		dependsOn: ["http-equiv"],
 		content: ["meta"],
 	},
 ];

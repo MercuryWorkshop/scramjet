@@ -25,7 +25,7 @@ import {
 	DEFAULT_REFERRER_POLICY,
 	isDocument,
 } from "./util";
-import { isFetchPreload, scriptEncoding } from "@/shared/htmlRules";
+import { isFetchPreload, linkEncoding } from "@/shared/htmlRules";
 import { extractCharsetFromContentType } from "@/shared/sniffEncoding";
 import {
 	applyClientHints,
@@ -160,7 +160,7 @@ function rewriteLinkHeader(
 				String_split(String_toLowerCase(getParam("rel") ?? ""), /\s+/),
 				"modulepreload"
 			);
-			const encoding = scriptEncoding(getParam, meta);
+			const encoding = linkEncoding(getParam, meta);
 
 			return [
 				target.replace(

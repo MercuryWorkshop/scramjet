@@ -1,36 +1,7 @@
-import { isHtmlMimeType, ScramjetHeaders } from "@/shared";
 import { BareResponse } from "@mercuryworkshop/proxy-transports";
 import { ScramjetFetchParsed } from ".";
 import { _Set, _URL } from "@/shared/snapshot";
 import { MAX_REFERRER_LENGTH } from "@rewriters/url";
-
-const SCRIPT_DESTINATIONS = new _Set<RequestDestination>([
-	"script",
-	"worker",
-	"sharedworker",
-]);
-
-export function normalizeContentType(
-	parsed: ScramjetFetchParsed,
-	headers: ScramjetHeaders,
-	/** whether the body is our rewrite, and not the server's own bytes */
-	rewritten: boolean
-) {
-	let ct = headers.get("content-type");
-	// or the element's `charset` would be used on our UTF-8. nosniff refuses a
-	// script without a type, and still has to
-	if (parsed.scriptEncoding && !headers.has("x-content-type-options"))
-		ct ||= "text/javascript";
-	if (!ct) return;
-	if (rewritten && SCRIPT_DESTINATIONS.has(parsed.destination)) {
-		headers.set("content-type", ct.split(";")[0] + "; charset=utf-8");
-		return;
-	}
-	if (!isDocument(parsed)) return;
-	if (!isHtmlMimeType(ct)) return;
-
-	headers.set("content-type", "text/html; charset=utf-8");
-}
 
 export function isRedirect(response: BareResponse) {
 	return response.status >= 300 && response.status < 400;

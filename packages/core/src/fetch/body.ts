@@ -1,11 +1,7 @@
 import { BareResponse } from "@mercuryworkshop/proxy-transports";
+import { BodyType, ScramjetFetchHandler, ScramjetFetchParsed } from ".";
 import {
-	BodyType,
-	ScramjetFetchHandler,
-	ScramjetFetchParsed,
-	ScramjetFetchRequest,
-} from ".";
-import {
+	ScramjetHeaders,
 	isHtmlMimeType,
 	isJavascriptMimeType,
 	rewriteCss,
@@ -14,6 +10,7 @@ import {
 	wrapWorker,
 } from "@/shared";
 import {
+	type HtmlContext,
 	StreamingHtmlRewriter,
 	htmlRewriterHooked,
 } from "@/shared/rewriters/html";
@@ -37,71 +34,75 @@ import {
 	_Uint8Array,
 } from "@/shared/snapshot";
 
+/**
+ * The body to send for `response`. Documents and scripts that are rewritten are
+ * UTF-8 from then on, whatever they were, and `headers`, which they are sent
+ * with, are made to say so.
+ */
 export async function rewriteBody(
 	handler: ScramjetFetchHandler,
-	request: ScramjetFetchRequest,
 	parsed: ScramjetFetchParsed,
-	response: BareResponse
+	response: BareResponse,
+	headers: ScramjetHeaders
 ): Promise<BodyType> {
+	const contentType = response.headers.get("content-type");
+
 	switch (parsed.destination) {
 		case "iframe":
-		case "document":
-			if (
-				isHtmlMimeType(response.headers.get("content-type") ?? "") &&
-				response.body &&
-				!htmlRewriterHooked(handler.context)
-			) {
+		case "document": {
+			if (!isHtmlMimeType(contentType ?? "")) return response.body;
+
+			headers.set("content-type", "text/html; charset=utf-8");
+			const htmlcontext: HtmlContext = {
+				loadScripts: true,
+				inline: true,
+				source: parsed.url.href,
+				headers: response.rawHeaders,
+				referrer: documentReferrer(parsed),
+			};
+			if (response.body && !htmlRewriterHooked(handler.context)) {
 				return streamHtml(
 					response.body as ReadableStream<Uint8Array>,
-					response.headers.get("content-type"),
+					contentType,
 					parsed.meta,
-					new StreamingHtmlRewriter(handler.context, parsed.meta, {
-						loadScripts: true,
-						inline: true,
-						source: parsed.url.href,
-						headers: response.rawHeaders,
-						referrer: documentReferrer(parsed),
-					})
+					new StreamingHtmlRewriter(handler.context, parsed.meta, htmlcontext)
 				);
 			}
-			if (isHtmlMimeType(response.headers.get("content-type") ?? "")) {
-				const buf = await response.arrayBuffer();
-				const bytes = new _Uint8Array(buf);
-				const encoding = sniffEncoding(
-					bytes,
-					response.headers.get("content-type")
-				);
-				parsed.meta.encoding = encoding;
-				const htmlContent = new _TextDecoder(encoding).decode(bytes);
+			const bytes = new _Uint8Array(await response.arrayBuffer());
+			parsed.meta.encoding = sniffEncoding(bytes, contentType);
 
-				return rewriteHtml(htmlContent, handler.context, parsed.meta, {
-					loadScripts: true,
-					inline: true,
-					source: parsed.url.href,
-					headers: response.rawHeaders,
-					referrer: documentReferrer(parsed),
-				});
-			} else {
-				return response.body;
-			}
+			return rewriteHtml(
+				new _TextDecoder(parsed.meta.encoding).decode(bytes),
+				handler.context,
+				parsed.meta,
+				htmlcontext
+			);
+		}
 		case "script":
 		case "sharedworker":
 		case "worker": {
 			// do not attempt to rewrite a 404 response
 			if (response.ok) {
-				const ct = response.headers.get("content-type");
 				// don't rewrite invalid module scripts when the server declares a non-JS type
-				if (parsed.isModule && ct && !isJavascriptMimeType(ct)) {
+				if (
+					parsed.isModule &&
+					contentType &&
+					!isJavascriptMimeType(contentType)
+				) {
 					return response.body;
 				}
 
-				const source = scriptUtf8(
-					new _Uint8Array(await response.arrayBuffer()),
-					ct,
-					// Chromium reads a module worker's own script by its header too
-					parsed.isModule && !parsed.isWorkerScript,
-					parsed.scriptEncoding
-				);
+				labelUtf8(headers, parsed.meta.encoding && "text/javascript");
+				const bytes = new _Uint8Array(await response.arrayBuffer());
+				// a module is UTF-8 whatever its header says, but Chromium reads a
+				// module worker's own script by it
+				const isAlwaysUtf8 = parsed.isModule && !parsed.isWorkerScript;
+				const encoding = isAlwaysUtf8
+					? "UTF-8"
+					: (ownEncoding(bytes, contentType) ??
+						parsed.meta.encoding ??
+						"UTF-8");
+				const source = toUtf8(bytes, encoding);
 				// a blob URL names one page's object, so its script can't come back
 				// in a later session, and `no-store` asks not to be kept for one
 				const persist =
@@ -149,27 +150,40 @@ export async function rewriteBody(
 	}
 }
 
-/**
- * A script's bytes as UTF-8, which is what the rewriter reads and what is sent
- * on. A module is UTF-8 whatever its header says.
- * https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-classic-script
- */
-function scriptUtf8(
+/** The encoding that a script comes with, which wins over any other. */
+function ownEncoding(
 	bytes: Uint8Array,
-	contentType: string | null,
-	isModule: boolean,
-	fallback?: string
-): Uint8Array {
-	if (isModule) return bytes;
-	const encoding =
-		bomSniff(bytes) ??
-		extractCharsetFromContentType(contentType ?? "") ??
-		fallback;
-	// "replacement" is no encoding a TextDecoder has
-	if (!encoding || encoding === "UTF-8" || encoding === "replacement")
-		return bytes;
+	contentType: string | null
+): string | null {
+	return bomSniff(bytes) ?? extractCharsetFromContentType(contentType ?? "");
+}
 
-	return TextEncoder_encode(new _TextDecoder(encoding).decode(bytes));
+function decodeAs(bytes: Uint8Array, encoding: string): string {
+	// the standard's name for encodings that no browser decodes any more
+	const label = encoding === "replacement" ? "UTF-8" : encoding;
+
+	return new _TextDecoder(label).decode(bytes);
+}
+
+/** `bytes` in UTF-8, which is all the script rewriter reads. */
+function toUtf8(bytes: Uint8Array, encoding: string): Uint8Array {
+	if (encoding === "UTF-8") return bytes;
+
+	return TextEncoder_encode(decodeAs(bytes, encoding));
+}
+
+/**
+ * Have the Content-Type of a rewritten script say that it is UTF-8. One without
+ * a type is only given `typeIfNone`, if there is one.
+ */
+function labelUtf8(headers: ScramjetHeaders, typeIfNone?: string) {
+	const type = headers.get("content-type");
+	if (type) {
+		headers.set("content-type", type.split(";")[0] + "; charset=utf-8");
+	} else if (typeIfNone) {
+		// with no type at all, the browser goes by the element's `charset`
+		headers.set("content-type", typeIfNone + "; charset=utf-8");
+	}
 }
 
 /**
