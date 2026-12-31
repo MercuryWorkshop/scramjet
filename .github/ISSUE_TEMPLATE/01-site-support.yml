@@ -6,33 +6,42 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before submitting this bug report, please search existing issues and make sure it's unique.
-        If you ignore this text, and create this one, you will be permanently banned from
-        interacting with the project.
+        Please search the existing issues first, closed ones too. If yours is already there,
+        a comment with another site or a closer look at the cause helps just as much.
   - type: input
     id: version
     attributes:
       label: Version
-      description: Can be copied from scramjet://about or through the web console with `$scramjet.versionInfo.version`
+      description: Can be copied from the playground's start page or through the web console with `$scramjet.versionInfo.version`
     validations:
       required: true
   - type: input
     id: Build
     attributes:
       label: Build
-      description: Can be copied from scramjet://about or through the web console with `$scramjet.versionInfo.build`
+      description: Can be copied from the playground's start page or through the web console with `$scramjet.versionInfo.build`
     validations:
       required: true
   - type: checkboxes
     attributes:
       label: Have you tested that this is not an upstream issue or an issue with your configuration?
       options:
-        - label: I have tried reproducing this issue in the Scramjet Demo it could not be reproduced there
+        - label: I have tried reproducing this issue in the [playground](https://scramjet.mercurywork.shop) and it could be reproduced there
   - type: input
     id: description
     attributes:
       label: Description
       description: A clear and concise description (in one line) of what the bug is.
+    validations:
+      required: true
+  - type: textarea
+    id: sites
+    attributes:
+      label: Sites
+      description: Every site where this happens, one exact address per line, not only the domain. If you'd rather not name a site, say so and describe a small page that does the same.
+      placeholder: |
+        https://example.com/watch?v=123
+        https://example.org/login
     validations:
       required: true
   - type: textarea
@@ -62,7 +71,14 @@ body:
     validations:
       required: true
   - type: textarea
+    id: cause
+    attributes:
+      label: What is going wrong underneath?
+      description: >-
+        As far as you got: the first console error, the request that fails, the API that answers wrongly,
+        the smallest page that shows it. Say what you saw happen and what is a guess.
+  - type: textarea
     id: additional
     attributes:
       label: Additional context
-      description: Add any other context about the problem here. If applicable, add screenshots to help explain your problem.
+      description: Your browser, the transport (libcurl or epoxy), screenshots, and anything else about the problem.

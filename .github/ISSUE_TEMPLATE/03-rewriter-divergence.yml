@@ -6,28 +6,27 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before submitting this bug report, please search existing issues and make sure it's unique.
-        If you ignore this text, and create this one, you will be permanently banned from
-        interacting with the project.
+        Please search the existing issues first, closed ones too. If yours is already there,
+        a comment with another site or a closer look at the cause helps just as much.
   - type: input
     id: version
     attributes:
       label: Version
-      description: Can be copied from scramjet://about or through the web console with `$scramjet.versionInfo.version`
+      description: Can be copied from the playground's start page or through the web console with `$scramjet.versionInfo.version`
     validations:
       required: true
   - type: input
     id: Build
     attributes:
       label: Build
-      description: Can be copied from scramjet://about or through the web console with `$scramjet.versionInfo.build`
+      description: Can be copied from the playground's start page or through the web console with `$scramjet.versionInfo.build`
     validations:
       required: true
   - type: checkboxes
     attributes:
       label: Have you tested that this is not an upstream issue or an issue with your configuration?
       options:
-        - label: I have tried reproducing this issue in the Scramjet Demo and it could be reproduced there
+        - label: I have tried reproducing this issue in the [playground](https://scramjet.mercurywork.shop) and it could be reproduced there
         - label: I have confirmed the input script runs correctly in the same browser without Scramjet
   - type: input
     id: description
@@ -61,6 +60,16 @@ body:
         - Worker / SharedWorker / ServiceWorker
         - eval / Function constructor
         - Unknown
+    validations:
+      required: true
+  - type: textarea
+    id: sites
+    attributes:
+      label: Sites
+      description: Every site that breaks because of this, one exact address per line. Write "none known" if there is none; those are fixed last.
+      placeholder: |
+        https://example.com/watch?v=123
+        https://example.org/login
     validations:
       required: true
   - type: input

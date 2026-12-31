@@ -33,6 +33,10 @@ Some popular websites supported by Scramjet include:
 - [GeForce NOW](https://play.geforcenow.com/)
 - [now.gg](https://now.gg)
 
+## Contributing
+
+Tell us which sites break, and why: a detailed issue helps more than a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Development
 
 ### Dependencies
