@@ -220,13 +220,10 @@ function splitUnencoded(
 }
 
 /** The query of a proxy URL that holds the proxy's own parameters. */
-export function proxySearchParams(
-	url: URL,
-	context: ScramjetContext
-): URLSearchParams {
-	if (!isUnencoded(url.href, context)) return url.searchParams;
+export function proxyQueryOf(url: URL, context: ScramjetContext): string {
+	if (!isUnencoded(url.href, context)) return url.search;
 
-	return new _URLSearchParams(splitUnencoded(url.href, context)[1]);
+	return splitUnencoded(url.href, context)[1];
 }
 
 /**

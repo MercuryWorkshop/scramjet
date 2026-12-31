@@ -82,7 +82,7 @@ export async function doHandleFetch(
 			rewriteUrl(parsed.url, handler.context, parsed.meta)
 		);
 		location.search = "";
-		const { params } = parseQueryParams(request.rawUrl.searchParams);
+		const { params } = parseQueryParams(request.rawUrl.search);
 		for (const key of Object_keys(params) as QueryParamKey[]) {
 			location.searchParams.set(QP[key], params[key]!);
 		}
