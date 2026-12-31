@@ -1,33 +1,54 @@
 import { ScramjetContext } from "@/shared";
-import { rewriteJs } from "@rewriters/js";
 import { URLMeta } from "@rewriters/url";
-import { TextDecoder_decode } from "@/shared/snapshot";
-import { base64Encode } from "@/shared/util";
+import {
+	JSON_stringify,
+	String_startsWith,
+	String_substring,
+	TextDecoder_decode,
+} from "@/shared/snapshot";
 
-export function rewriteWorkers(
+/** A worker's rewritten script, with what it takes to run scramjet before it. */
+export function wrapWorker(
 	js: string | Uint8Array,
-	url: string,
 	context: ScramjetContext,
 	meta: URLMeta,
 	isModule: boolean
-) {
-	const script = (script: string) => {
-		if (isModule) {
-			return `import "${script}"\n`;
-		}
-		return `importScripts("${script}");\n`;
-	};
-	const b64 = (script: string) =>
-		`data:text/javascript;charset=utf-8;base64,${base64Encode(script)}`;
-	let str = context.interface.getWorkerInjectScripts(meta, isModule, script);
+): string {
+	const ours = context.interface.getWorkerInjectScripts(
+		meta,
+		isModule,
+		(url) => (isModule ? `import "${url}";` : `importScripts("${url}");\n`)
+	);
+	let script = typeof js === "string" ? js : TextDecoder_decode(js);
+	// so that errors name the site's file
+	const sourceURL = `\n//# sourceURL=${meta.origin.href}`;
 
-	let rewritten = rewriteJs(js, url, context, meta, isModule);
-	if (typeof rewritten !== "string") {
-		rewritten = TextDecoder_decode(rewritten);
+	if (isModule) {
+		// on the first line, so that the script's own lines keep their numbers.
+		// a `#!` is only a comment at the very start
+		if (String_startsWith(script, "#!"))
+			script = "//" + String_substring(script, 2);
+
+		return ours + script + sourceURL;
 	}
 
-	// TODO: check if there's already a sourceURL/sourcemap before appending another?
-	rewritten += `//# sourceURL=${url}`;
-	str += script(b64(rewritten as string));
-	return str;
+	// a classic script has to stay a script of its own: in one with ours, its
+	// `var window` or `const URL` would be declared before ours runs. so it goes
+	// in as a string and is imported from a `blob:` URL. what that takes is the
+	// browser's own, kept from before ours replaces it, and the block keeps the
+	// names out of the script's global scope
+	return `{
+	const nativeImportScripts = importScripts;
+	const nativeRevokeObjectURL = URL.revokeObjectURL;
+	const siteScript = ${JSON_stringify(script + sourceURL)};
+	const siteScriptURL = URL.createObjectURL(
+		new Blob([siteScript], { type: "text/javascript" })
+	);
+	try {
+		${ours}
+		nativeImportScripts(siteScriptURL);
+	} finally {
+		nativeRevokeObjectURL(siteScriptURL);
+	}
+}`;
 }

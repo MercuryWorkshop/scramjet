@@ -5,7 +5,6 @@ import {
 	String_charCodeAt,
 	String_fromCharCode,
 	TextDecoder_decode,
-	TextEncoder_encode,
 	_Uint8Array,
 } from "@/shared/snapshot";
 
@@ -53,10 +52,6 @@ export const base64ToBytes: (base64: string) => Uint8Array =
 	typeof base64ToBytesNative === "function"
 		? base64ToBytesNative
 		: base64ToBytesFallback;
-
-export function base64Encode(text: string) {
-	return bytesToBase64(TextEncoder_encode(text));
-}
 
 /**
  * The inverse of {@link bytesToBase64} over text.

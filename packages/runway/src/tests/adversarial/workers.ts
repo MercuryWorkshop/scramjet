@@ -226,11 +226,8 @@ export default [
 		`
 	),
 	workerTest(
-		// KNOWN FAILURE: a module worker that statically imports anything never
-		// starts - it dies with an error event whose message and filename are both
-		// undefined. Module workers without imports are fine, so this is import
-		// resolution inside the module worker. Vite and webpack 5 emit exactly
-		// this shape (new Worker(new URL(…), {type:"module"}) importing chunks).
+		// Vite and webpack 5 emit exactly this shape (new Worker(new URL(…),
+		// {type:"module"}) importing chunks)
 		"workers-module-with-static-import",
 		`
 			${ASK}

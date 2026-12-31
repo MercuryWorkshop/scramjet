@@ -21,7 +21,6 @@ export const QP = {
 	isIframe: "$iframe",
 	mode: "$mode",
 	credentials: "$cred",
-	destination: "$dest",
 	encoding: "$enc",
 	initiatorOrigin: "$io",
 	referrerOrigin: "$ro",
@@ -92,8 +91,6 @@ const ENVIRONMENT_DESTINATIONS = new _Set<RequestDestination>([
 	"object",
 	"embed",
 	"fencedframe" as RequestDestination,
-	"worker",
-	"sharedworker",
 	"serviceworker" as RequestDestination,
 ]);
 
@@ -110,9 +107,11 @@ function subresourceInitiator(
 	request: ScramjetFetchRequest,
 	params: QueryParams,
 	destination: RequestDestination,
+	isWorkerScript: boolean,
 	handler: ScramjetFetchHandler
 ): string | undefined {
-	if (ENVIRONMENT_DESTINATIONS.has(destination)) return undefined;
+	if (isWorkerScript || ENVIRONMENT_DESTINATIONS.has(destination))
+		return undefined;
 	if (params.initiatorOrigin) return params.initiatorOrigin;
 
 	const client = request.rawClientUrl;
@@ -182,9 +181,17 @@ export function parseRequest(
 	)
 		? (params.mode as RequestMode)
 		: undefined;
-	const destination =
-		(params.destination as RequestDestination | undefined) ||
-		request.rawDestination;
+	const destination = request.rawDestination;
+
+	const isModule =
+		params.isModule === "module" || isUnmarkedModule(request, params);
+	// a module worker's imports have its destination too, but are fetched with
+	// "cors" where its own script is with "same-origin". any other mode counts as
+	// the script, which without scramjet would run unhooked on the proxy's origin
+	// https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script
+	const isWorkerScript =
+		(destination === "worker" || destination === "sharedworker") &&
+		!(isModule && request.mode === "cors");
 
 	const meta: URLMeta = {
 		origin: url,
@@ -201,6 +208,7 @@ export function parseRequest(
 			request,
 			params,
 			destination,
+			isWorkerScript,
 			handler
 		),
 	};
@@ -208,7 +216,8 @@ export function parseRequest(
 	const parsed: ScramjetFetchParsed = {
 		meta,
 		url,
-		isModule: params.isModule === "module" || isUnmarkedModule(request, params),
+		isModule,
+		isWorkerScript,
 		scriptEncoding: params.encoding,
 		referrerSourceUrl,
 		initialReferrerPolicy: params.referrerPolicy,
