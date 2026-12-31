@@ -44,24 +44,11 @@ export class EventHandlerPlugin extends ManagedPlugin {
 
 	private getWindow(target: EventTarget): Window | null {
 		if (!target) return null;
-		// TODO: object safety
-		// @ts-expect-error
-		if ("ownerDocument" in target && target.ownerDocument.defaultView) {
-			// @ts-expect-error
-			return target.ownerDocument.defaultView;
-		}
+		if ((target as Window).window === target) return target as Window;
+		// a document has no owner
+		const document = (target as Node).ownerDocument ?? (target as Document);
 
-		if (
-			"constructor" in target &&
-			target.constructor &&
-			"constructor" in target.constructor &&
-			target.constructor.constructor
-		) {
-			// @ts-expect-error hack hack hack sahur
-			return new target.constructor.constructor("return globalThis")();
-		}
-
-		return null;
+		return document.defaultView ?? null;
 	}
 
 	addEventListener<T extends Event>(
