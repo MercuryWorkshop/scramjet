@@ -6,16 +6,6 @@ import { String_indexOf, String_substring } from "@/shared/snapshot";
 export default function (client: ScramjetClient, self: Self) {
 	const scoped = (name: string) => `${client.scopeOrigin}@${name}`;
 
-	/**
-	 * The `credentials` signal `rewriteUrl` stamps onto the proxy URL, which the
-	 * service worker reads back for `Sec-Fetch-Storage-Access`. Only "include"
-	 * is carried: `fetch/headers.ts` treats an absent value as the default the
-	 * destination implies, and for these three that default is what the other
-	 * two enum members mean.
-	 */
-	const credentialsOption = (credentials: RequestCredentials) =>
-		credentials === "include" ? "include" : undefined;
-
 	// A shared worker is the one scoped name the page can read back from the
 	// inside: `SharedWorkerGlobalScope.name` is the string the constructor was
 	// given, so without this a site reads `https://site.example@myworker`.
@@ -38,10 +28,9 @@ export default function (client: ScramjetClient, self: Self) {
 			const init = readWorkerOptions(options);
 
 			return new this(
-				client.rewriteUrl(scriptURL, {
-					isModule: init.type === "module",
-					credentials: credentialsOption(init.credentials),
-				}),
+				// without its `credentials`: a module that imports the script back
+				// doesn't have them, and by another URL it would run a second time
+				client.rewriteUrl(scriptURL, { isModule: init.type === "module" }),
 				init
 			);
 		}
@@ -59,10 +48,7 @@ export default function (client: ScramjetClient, self: Self) {
 				const init = readWorkerOptions(options);
 
 				return new this(
-					client.rewriteUrl(scriptURL, {
-						isModule: init.type === "module",
-						credentials: credentialsOption(init.credentials),
-					}),
+					client.rewriteUrl(scriptURL, { isModule: init.type === "module" }),
 					{ ...init, name: scoped(init.name!) }
 				);
 			}
@@ -94,7 +80,8 @@ export default function (client: ScramjetClient, self: Self) {
 				return super.addModule(
 					client.rewriteUrl(moduleURL, {
 						isModule: true,
-						credentials: credentialsOption(init.credentials),
+						credentials:
+							init.credentials === "include" ? "include" : undefined,
 					}),
 					init
 				);
