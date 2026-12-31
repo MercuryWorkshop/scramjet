@@ -43,12 +43,9 @@ const FRAME_URL = /\(?((?:https?|blob|data|file):[^\s)]+):\d+:\d+\)?$/;
  * Scramjet's own script URL, taken from a stack frame that is ours by
  * construction - this runs while the client bundle is evaluating.
  *
- * `maskedfiles` is the embedder's list and is matched by filename suffix. That
- * covers the client wherever it is compiled into a file the embedder already
- * names - browser.js bundles it into `inject.js` and masks that - but not a
- * deployment that serves it on its own, and a suffix cannot name it without
- * also matching any page script that happens to share the filename. A frame
- * captured here is unambiguous and needs no configuration to be right.
+ * `maskedfiles` is the embedder's list, matched by the end of the URL. It can
+ * leave this script out, or name it by a filename that a page's script has too.
+ * A frame captured here is unambiguous and needs no configuration to be right.
  *
  * Null off V8, or if the frame format ever changes; callers fall back to the
  * embedder's list.
