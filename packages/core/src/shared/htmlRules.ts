@@ -161,6 +161,7 @@ export const htmlRules: HtmlRule[] = [
 		src: ["embed", "img", "frame", "input", "track"],
 		href: ["image"],
 		data: ["object"],
+		background: ["body", "table", "td", "th"],
 		poster: ["video"],
 		// `image` exists in both vocabularies; the SVG one also takes the
 		// legacy spelling

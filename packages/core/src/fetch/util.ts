@@ -37,7 +37,11 @@ export function isRedirect(response: BareResponse) {
 }
 
 export function isDocument(parsed: ScramjetFetchParsed) {
-	return parsed.destination === "document" || parsed.destination === "iframe";
+	return (
+		parsed.destination === "document" ||
+		parsed.destination === "iframe" ||
+		parsed.destination === "frame"
+	);
 }
 
 const REFERRER_POLICIES = new _Set([

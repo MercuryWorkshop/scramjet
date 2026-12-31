@@ -44,6 +44,7 @@ export async function rewriteBody(
 	response: BareResponse
 ): Promise<BodyType> {
 	switch (parsed.destination) {
+		case "frame":
 		case "iframe":
 		case "document":
 			if (

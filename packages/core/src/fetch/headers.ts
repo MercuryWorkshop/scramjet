@@ -256,6 +256,7 @@ export async function rewriteResponseHeaders(
 		handler.crossOriginIsolated &&
 		[
 			"document",
+			"frame",
 			"iframe",
 			"worker",
 			"sharedworker",
