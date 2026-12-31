@@ -183,6 +183,19 @@ export const htmlRules: HtmlRule[] = [
 		href: ["image"],
 		data: ["object"],
 		poster: ["video"],
+		// `col` and `colgroup` are Chromium's, the standard leaves them out
+		background: [
+			"body",
+			"table",
+			"thead",
+			"tbody",
+			"tfoot",
+			"tr",
+			"td",
+			"th",
+			"col",
+			"colgroup",
+		],
 		// `image` exists in both vocabularies; the SVG one also takes the
 		// legacy spelling
 		"xlink:href": ["image"],

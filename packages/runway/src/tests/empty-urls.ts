@@ -123,6 +123,7 @@ export default [
 	blank("iframe", create("iframe"), "src", "load"),
 	blank("embed", create("embed"), "src", ""),
 	blank("object", create("object"), "data", ""),
+	blank("background", create("table"), "background", "", { property: "" }),
 	blank("poster", create("video"), "poster", ""),
 	blank("video", create("video"), "src", "error", { blanks: [""] }),
 	blank("audio", create("audio"), "src", "error", { blanks: [""] }),
