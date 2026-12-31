@@ -413,6 +413,7 @@
 		"wpt-fetch-metadata-worker-https-sub-html",
 		"wpt-referrer-policy-generic-inheritance-iframe-inheritance-about-blank-html",
 		"wpt-referrer-policy-generic-inheritance-iframe-inheritance-srcdoc-html",
+		"wsfidelity-close-reaches-server",
 		"wsfidelity-connection-refused",
 		"wsfidelity-protocol-negotiated",
 		"wsfidelity-stream-connection-refused"
