@@ -99,7 +99,8 @@ class RemoteTransport implements ProxyTransport {
 				} else {
 					onerror(response.error);
 				}
-			});
+			})
+			.catch((error) => onerror(String(error)));
 		port.onmessage = (ev) => {
 			const message = ev.data as WebSocketMessage;
 			if (message.type === "data") {

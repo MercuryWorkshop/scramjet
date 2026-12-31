@@ -1,6 +1,7 @@
-import { serverTest } from "../../testcommon.ts";
+import { playwrightTest, serverTest } from "../../testcommon.ts";
 import { WebSocketServer } from "ws";
-import type { Server } from "http";
+import { createServer, type Server } from "http";
+import type { AddressInfo } from "net";
 
 /* eslint-disable quotes -- browser snippets are clearer as template literals */
 
@@ -612,6 +613,47 @@ export default [
 			};
 		`,
 		async start() {},
+	}),
+
+	// the controller's transport can't even start: the page is told all the same
+	playwrightTest({
+		name: "wsfidelity-transport-throws",
+		fn: async ({ page, navigate }) => {
+			const server = createServer((_req, res) => {
+				res.writeHead(200, { "Content-Type": "text/html" });
+				res.end("<!doctype html><title>up</title>");
+			});
+			await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+			const { port } = server.address() as AddressInfo;
+			try {
+				await navigate(`http://localhost:${port}/`);
+				const frame = (await (await page.$("#testframe"))!.contentFrame())!;
+				await frame.waitForFunction(() => document.title === "up");
+				const patch = await page.evaluateHandle(() => {
+					const { transport } = (window as any).__runwayController;
+					const connect = transport.connect;
+					transport.connect = () => {
+						throw new Error("not connected");
+					};
+					return { restore: () => (transport.connect = connect) };
+				});
+				const events = await frame.evaluate(
+					() =>
+						new Promise((resolve) => {
+							const socket = new WebSocket("ws://localhost:1");
+							const seen: string[] = [];
+							socket.onerror = () => seen.push("error");
+							socket.onclose = (e) => resolve([...seen, e.code].join());
+							setTimeout(resolve, 3000, "nothing");
+						})
+				);
+				await patch.evaluate(({ restore }) => void restore());
+				if (events !== "error,1006") throw new Error(`the page saw ${events}`);
+			} finally {
+				server.closeAllConnections();
+				server.close();
+			}
+		},
 	}),
 
 	// a connection that drops without a closing handshake after it opened
