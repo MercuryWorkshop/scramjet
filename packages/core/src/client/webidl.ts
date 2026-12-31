@@ -256,6 +256,7 @@ export interface IDLNamedTypes {
 	EventInit: EventInit;
 	CustomEventInit: CustomEventInit;
 	MessageEventInit: MessageEventInit;
+	StorageEventInit: StorageEventInit;
 	AddEventListenerOptions: AddEventListenerOptions;
 	EventListenerOptions: EventListenerOptions;
 	StructuredSerializeOptions: StructuredSerializeOptions;

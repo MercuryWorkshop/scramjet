@@ -108,10 +108,8 @@ export default [
 	`
 	),
 
-	// fails for another reason: the page's `localStorage` is scramjet's wrapper
-	// around the real area, and the two are never mapped onto each other - an
-	// event's `storageArea` is the real one, and the StorageEvent constructor
-	// rejects the wrapper as not a Storage
+	// the area an event names is the page's own `localStorage`, whether the
+	// browser made the event or the page did
 	probeTest(
 		"standin-storage-area-identity",
 		`
@@ -122,6 +120,28 @@ export default [
 		assertConsistent("event", e.storageArea === localStorage);
 		assertConsistent("constructed", S(() => new StorageEvent("storage", { storageArea: localStorage }).storageArea === localStorage));
 		localStorage.clear();
+	`
+	),
+
+	probeTest(
+		"storage-event-made-by-page",
+		`
+		const values = (e) => [e.key, e.newValue, e.storageArea === localStorage, e.storageArea === sessionStorage];
+
+		// how a page tells its own tab about a write
+		let heard = null;
+		addEventListener("storage", (e) => { heard = values(e); });
+		S(() => dispatchEvent(new StorageEvent("storage", { key: "k", newValue: "b", storageArea: localStorage })));
+		assertConsistent("heard", heard);
+
+		assertConsistent("sessionStorage", S(() => values(new StorageEvent("storage", { storageArea: sessionStorage }))));
+		assertConsistent("no area", S(() => new StorageEvent("storage").storageArea));
+		assertConsistent("not an area", S(() => new StorageEvent("storage", { storageArea: {} }).storageArea));
+
+		const old = document.createEvent("StorageEvent");
+		assertConsistent("initStorageEvent", S(() => { old.initStorageEvent("storage", false, false, "k", "a", "b", "", localStorage); return values(old); }));
+		assertConsistent("initStorageEvent without an area", S(() => { old.initStorageEvent("storage"); return old.storageArea; }));
+		assertConsistent("initStorageEvent without arguments", S(() => old.initStorageEvent()));
 	`
 	),
 

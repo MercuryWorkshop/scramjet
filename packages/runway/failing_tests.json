@@ -361,7 +361,6 @@
 		"rewriter-css-unrewrite-url",
 		"site-youtube-search",
 		"standin-event-getter-on-prototype",
-		"standin-storage-area-identity",
 		"stylesheets-constructable-url-readback",
 		"stylesheets-document-stylesheets-href",
 		"unsafeprops-delete",
