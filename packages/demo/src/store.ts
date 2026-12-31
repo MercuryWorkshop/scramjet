@@ -22,9 +22,10 @@ const DEFAULT_TRANSPORT: AvailableTransports = "libcurl";
 const DEFAULT_HOME_URL = "https://google.com";
 const DEFAULT_MAX_REQUESTS = 200;
 
+const defaults = settleConfig({}, defaultConfig);
 export const prodPreset: Strategies & DebugSwitches = {
-	...defaultConfig.strategies,
-	...defaultConfig.debug,
+	...defaults.strategies,
+	...defaults.debug,
 };
 export const devPreset = {
 	...prodPreset,

@@ -127,6 +127,13 @@ export type ScramjetOptions = {
 	maskedfiles?: string[];
 };
 
+/** Options with nothing left out. A settled {@link ScramjetConfig} is that too. */
+export type CompleteOptions = {
+	readonly [K in keyof ScramjetOptions]-?: Required<
+		NonNullable<ScramjetOptions[K]>
+	>;
+};
+
 /** What core works with. `settleConfig` makes it from {@link ScramjetOptions}. */
 export type ScramjetConfig = {
 	readonly strategies: Readonly<Strategies>;

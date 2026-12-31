@@ -1,10 +1,15 @@
 import { Error, Object_keys } from "@/shared/snapshot";
 import { prepareStackTraceAvailable, pstAvailable } from "@/shared/incumbency";
-import type { ScramjetConfig, ScramjetOptions, Strategies } from "@/types";
+import type {
+	CompleteOptions,
+	ScramjetConfig,
+	ScramjetOptions,
+	Strategies,
+} from "@/types";
 
 /** The values of each strategy, and whether they work in this browser. */
 const strategyValues: {
-	[K in keyof Strategies]: Record<Strategies[K], boolean>;
+	[K in keyof Strategies]: Record<Strategies[K], true | (() => boolean)>;
 } = {
 	incumbency: { pst: pstAvailable, lazystamp: true, stamp: true, none: true },
 	computedKeys: { checked: true, unchecked: true },
@@ -22,14 +27,14 @@ const strategyValues: {
  */
 export function settleConfig(
 	options: ScramjetOptions,
-	base: ScramjetConfig
+	base: CompleteOptions
 ): ScramjetConfig {
-	const strategies: Record<string, string> = { ...base.strategies };
+	const strategies: Record<string, string> = {};
+	const defaults: Record<string, string | readonly string[]> = base.strategies;
 	const wanted: Record<string, string | readonly string[] | undefined> =
 		options.strategies ?? {};
-	for (const name of Object_keys(wanted)) {
-		const value = wanted[name];
-		if (value !== undefined) strategies[name] = firstThatWorks(name, value);
+	for (const name of Object_keys({ ...defaults, ...wanted })) {
+		strategies[name] = firstThatWorks(name, wanted[name] ?? defaults[name]);
 	}
 
 	return {
@@ -41,10 +46,11 @@ export function settleConfig(
 }
 
 function firstThatWorks(name: string, wanted: string | readonly string[]) {
-	const works: Record<string, boolean> | undefined =
+	const values: Record<string, true | (() => boolean)> | undefined =
 		strategyValues[name as keyof Strategies];
 	for (const value of typeof wanted === "string" ? [wanted] : wanted) {
-		if (works?.[value] === true) return value;
+		const works = values?.[value];
+		if (works === true || works?.() === true) return value;
 	}
 	throw new Error(`strategies.${name} can't be "${wanted}" in this browser`);
 }
