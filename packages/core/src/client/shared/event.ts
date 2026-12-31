@@ -657,23 +657,31 @@ export default function (client: ScramjetClient, self: Self) {
 	// native setter on a non-WebSocket and threw "Illegal invocation".
 	const synthetic = ["WebSocket"];
 
+	const handlertypes = Object_keys(handlers);
+
 	const ontargets = (): object[] => {
 		const found: object[] = [self.self];
 
 		for (const name of Object_getOwnPropertyNames(self)) {
 			if (Array_includes(synthetic, name)) continue;
+			if (client.box.withoutHandlers.has(name)) continue;
 
 			const descriptor = Object_getOwnPropertyDescriptor(self, name);
 			if (!descriptor || typeof descriptor.value !== "function") continue;
 
 			const proto = descriptor.value.prototype;
-			if (proto) found[found.length] = proto;
+			if (!proto) continue;
+
+			let hasHandler = false;
+			for (const type of handlertypes) {
+				if (Object_hasOwn(proto, "on" + type)) hasHandler = true;
+			}
+			if (hasHandler) found[found.length] = proto;
+			else client.box.withoutHandlers.add(name);
 		}
 
 		return found;
 	};
-
-	const handlertypes = Object_keys(handlers);
 
 	for (const target of ontargets()) {
 		for (const type of handlertypes) {

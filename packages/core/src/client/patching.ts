@@ -1044,7 +1044,7 @@ return { apply, construct };
 					base.set = createBase(
 						handlerDescriptor.set,
 						old.set,
-						memberValidator(client.box, handlerDescriptor.set, true),
+						memberValidator(client, handlerDescriptor.set, true),
 						slot.tramp
 					);
 				}
@@ -1052,7 +1052,7 @@ return { apply, construct };
 				base.value = createBase(
 					handlerDescriptor.value,
 					old.value,
-					memberValidator(client.box, handlerDescriptor.value),
+					memberValidator(client, handlerDescriptor.value),
 					slot.tramp
 				);
 			} else {
@@ -1104,7 +1104,7 @@ return { apply, construct };
 				}
 
 				const nativeCtor = slot.native.value;
-				const validate = memberValidator(client.box, value);
+				const validate = memberValidator(client, value);
 				const tramp = slot.tramp;
 
 				slot.base = {

@@ -131,13 +131,7 @@ export default [
 					out.nativeStoreInterfaces = c.nativeStore.size;
 					out.nativeStoreDescriptors = d;
 				}
-				const box = c.box;
-				out.ctorsNames = Object.keys(box.ctors).length;
-				out.ctorsEntries = Object.values(box.ctors).reduce(
-					(a: number, b: any) => a + b.length,
-					0
-				);
-				out.clients = box.clients.length;
+				out.clients = c.box.clients.length;
 				return out;
 			});
 			const measure = async () => {

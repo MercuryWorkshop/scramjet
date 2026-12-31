@@ -3,6 +3,8 @@ import { String, Reflect_apply } from "@/shared/snapshot";
 import { Arguments, Returns, idlUSVString } from "@client/webidl";
 
 export default function (client: ScramjetClient) {
+	const hasTrustedTypes = client.brand("TrustedScriptURL") !== undefined;
+
 	/**
 	 * The string one `urls` entry contributes.
 	 *
@@ -17,7 +19,7 @@ export default function (client: ScramjetClient) {
 	 */
 	const scriptURLData = (url: TrustedScriptURL | string): string => {
 		if (typeof url === "string") return url;
-		if (client.box.ctors.TrustedScriptURL) {
+		if (hasTrustedTypes) {
 			return String(new client.native.TrustedScriptURL(url).toString());
 		}
 
