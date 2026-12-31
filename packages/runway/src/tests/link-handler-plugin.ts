@@ -40,6 +40,14 @@ const CLICKS: Click[] = [
 	["scripted-stopped-cancelled", false],
 	["scripted-stopped-at-once-cancelled", false],
 	["scripted-not-cancelable", "browser"],
+	// on a link that isn't in the page
+	["detached", true],
+	["detached", true],
+	["detached-inside", true],
+	["detached-dispatched", true],
+	["detached-cancelled", false],
+	["detached-not-cancelable", "browser"],
+	["detached-then-added", true],
 	// again, with whatever the clicks above left behind
 	["blank", true],
 	["stopped", true],
@@ -99,11 +107,35 @@ const PAGE = `<!doctype html><title>up</title>
 			.getElementById("not-cancelable")
 			.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 	document.body.append(button);
+	const detached = (id, click, listener) => {
+		const a = document.createElement("a");
+		a.href = "/" + id;
+		a.target = "_blank";
+		a.append(document.createElement("span"));
+		if (listener) a.addEventListener("click", listener);
+		const button = document.createElement("button");
+		button.id = button.textContent = id;
+		button.onclick = () => click(a);
+		document.body.append(button);
+	};
+	detached("detached", (a) => a.click());
+	detached("detached-inside", (a) => a.firstChild.click());
+	detached("detached-dispatched", (a) => a.dispatchEvent(new MouseEvent("click", { cancelable: true })));
+	detached("detached-cancelled", (a) => a.click(), (e) => e.preventDefault());
+	detached("detached-not-cancelable", (a) => a.dispatchEvent(new MouseEvent("click")));
+	// the first click is cancelled, the second comes from inside the page
+	detached("detached-then-added", (a) => {
+		a.addEventListener("click", (e) => e.preventDefault(), { once: true });
+		a.click();
+		document.body.append(a);
+		a.click();
+		a.remove();
+	});
 	add("cancelled-above", null, above);
 	above.addEventListener("click", (e) => e.preventDefault());
 </script>`;
 
-// clicks its link from a timer. Playwright's own calls into the page count as
+// clicks its link from a timer, and a copy that isn't in the page. Playwright's own calls into the page count as
 // a user's gesture for a while, so it waits for that to end
 const TIMER_PAGE = `<!doctype html><title>waiting</title>
 <a id="ad" target="_blank" href="/ad">ad</a>
@@ -114,6 +146,8 @@ const TIMER_PAGE = `<!doctype html><title>waiting</title>
 		clearInterval(timer);
 		// the plugin asks the browser, not the page
 		Object.defineProperty(UserActivation.prototype, "isActive", { get: () => true });
+		// once on its own, once in the page
+		ad.cloneNode().click();
 		ad.click();
 	}, 100);
 </script>`;

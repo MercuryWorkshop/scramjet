@@ -1,3 +1,4 @@
+import type { ScramjetClient } from "@mercuryworkshop/scramjet";
 import { ManagedPlugin } from "@mercuryworkshop/scramjet-controller";
 import type { Frame } from "@mercuryworkshop/scramjet-controller";
 import { EventHandlerPlugin } from "./event-handler-plugin";
@@ -24,7 +25,7 @@ export class LinkHandlerPlugin extends ManagedPlugin {
 
 		this.tap(
 			frame.hooks.init.post,
-			({ window, client }) => {
+			({ window, client }: { window: Window; client: ScramjetClient }) => {
 				const activation = new client.native.UserActivation(
 					window.navigator.userActivation
 				);
@@ -56,6 +57,27 @@ export class LinkHandlerPlugin extends ManagedPlugin {
 				};
 				eventHandler.addEventListener(window, "click", onClick);
 				eventHandler.addEventListener(window, "auxclick", onClick);
+
+				// a link that isn't in the page can be clicked by a script, but the
+				// window doesn't hear of it, so listen on the link's own tree
+				const listening = new WeakSet<Node>();
+				const listenIfDetached = (target: unknown) => {
+					if (!client.box.instanceof(target, "Node")) return;
+					const node = new client.native.Node(target as Node);
+					if (node.isConnected) return;
+					const root = node.getRootNode({ composed: true });
+					if (listening.has(root)) return;
+					listening.add(root);
+					eventHandler.addEventListener(root, "click", onClick);
+				};
+				client.Proxy("HTMLElement.prototype.click", {
+					apply: (ctx) => listenIfDetached(ctx.this),
+				});
+				client.Proxy("EventTarget.prototype.dispatchEvent", {
+					apply(ctx) {
+						if (ctx.args[0]?.type === "click") listenIfDetached(ctx.this);
+					},
+				});
 			},
 			{ after: ["event-handler"] }
 		);
