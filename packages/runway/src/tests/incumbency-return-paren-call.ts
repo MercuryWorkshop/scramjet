@@ -14,7 +14,7 @@ export default (["pst", "stamp", "lazystamp"] as const).map((mode) => {
 			assertConsistent("values", [read(), read2(), read3()].join(","));
 		`,
 	});
-	test.incumbencyMode = mode;
+	test.scramjet = { strategies: { incumbency: mode } };
 	test.timeoutMs = 10000;
 	return test;
 });

@@ -1,7 +1,8 @@
+import type { Strategies } from "@mercuryworkshop/scramjet";
 import { incumbenceTest } from "../../incumbence.ts";
 import { basicTest, serverTest, type Test } from "../../testcommon.ts";
 
-type Mode = NonNullable<Test["incumbencyMode"]>;
+type Mode = Strategies["incumbency"];
 const modes = ["pst", "stamp", "lazystamp"] as const;
 const tests: Test[] = [];
 
@@ -10,7 +11,7 @@ const tests: Test[] = [];
 // reproducible independently of the default selected by the capability probe.
 function add(mode: Mode, name: string, js: string) {
 	const test = basicTest({ name: `incumbency-regression-${mode}-${name}`, js });
-	test.incumbencyMode = mode;
+	test.scramjet = { strategies: { incumbency: mode } };
 	test.timeoutMs = 10000;
 	tests.push(test);
 }
@@ -252,7 +253,7 @@ for (const mode of modes) {
 				frame,
 			},
 		});
-		test.incumbencyMode = mode;
+		test.scramjet = { strategies: { incumbency: mode } };
 		test.timeoutMs = 10000;
 		tests.push(test);
 	}
@@ -289,7 +290,7 @@ for (const mode of modes) {
 			});
 		},
 	});
-	sandbox.incumbencyMode = mode;
+	sandbox.scramjet = { strategies: { incumbency: mode } };
 	sandbox.timeoutMs = 10000;
 	tests.push(sandbox);
 }

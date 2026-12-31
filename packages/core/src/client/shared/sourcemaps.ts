@@ -213,7 +213,7 @@ function doUnrewrite(
 }
 
 export const enabled = (client: ScramjetClient) =>
-	client.flagEnabled("sourcemaps");
+	client.config.strategies.functionSource === "scramtags";
 
 export default function (client: ScramjetClient, self: Self) {
 	// a script rewritten outside the client pushes its own sourcemap
@@ -221,7 +221,7 @@ export default function (client: ScramjetClient, self: Self) {
 		value: (buf: string | Uint8Array, tag: string) => {
 			// const before = performance.now();
 			registerRewrites(client, buf, tag);
-			// if (client.flagEnabled("rewriterLogs")) {
+			// if (client.config.debug.logRewrites) {
 			// 	dbg.time(client.meta, before, `scramtag parse for ${tag}`);
 			// }
 		},

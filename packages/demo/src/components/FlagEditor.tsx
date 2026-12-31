@@ -1,49 +1,47 @@
-import { createStore, css, type Component } from "dreamland/core";
-import type { IncumbencyMode, ScramjetFlags } from "@mercuryworkshop/scramjet";
-import { defaultConfig, defaultConfigDev } from "@mercuryworkshop/scramjet";
-import { cachePlugin, controller } from "..";
-import { defaultScramjetConfig } from "../store";
+import { css, type Component } from "dreamland/core";
+import type { DebugSwitches, Strategies } from "@mercuryworkshop/scramjet";
+import { cachePlugin } from "..";
+import { browserState } from "../pages/BrowserView";
+import {
+	defaultPreset,
+	devPreset,
+	normalizeHomeUrl,
+	optionStore,
+	prodPreset,
+} from "../store";
 
-const flagStore = createStore<ScramjetFlags>(
-	{
-		...defaultScramjetConfig.flags,
+const strategies: {
+	[K in keyof Strategies]: { about: string; values: Strategies[K][] };
+} = {
+	incumbency: {
+		about: "How scramjet finds out which window called postMessage",
+		values: ["pst", "lazystamp", "stamp", "none"],
 	},
-	{
-		ident: "scramjet-flags",
-		backing: "localstorage",
-		autosave: "auto",
+	computedKeys: {
+		about: 'What a[b] does, where b may be "location"',
+		values: ["checked", "unchecked"],
 	},
-);
-
-const incumbencyModes: Record<IncumbencyMode, string> = {
-	pst: "pst (V8 stack traces)",
-	stamp: "stamp (every call)",
-	lazystamp: "lazystamp (calls that look like they need it)",
-	none: "none (no attribution)",
+	functionSource: {
+		about: "How a function's toString() gives what the site wrote",
+		values: ["scramtags", "none"],
+	},
+	stackLeaks: {
+		about: "How the proxy is kept out of the stack traces a site reads",
+		values: ["pst", "none"],
+	},
+	invalidScripts: {
+		about: "What happens to a script scramjet can't parse",
+		values: ["run", "block"],
+	},
 };
 
-// an older build of this editor stored `incumbency` as a checkbox boolean
-if (!Object.hasOwn(incumbencyModes, flagStore.incumbency as string)) {
-	flagStore.incumbency = defaultScramjetConfig.flags.incumbency;
-}
-
-// Flag descriptions for better UX
-const flagDescriptions: Record<keyof ScramjetFlags, string> = {
-	disableComputedWrap: "Skip deep js interception for better runtime speed",
-	cleanErrors: "prevent sites from noticing scramjet stack frames",
-	sourcemaps:
-		"prevent sites from noticing javascript transformations (at a performance cost)",
-	allowInvalidJs:
-		"if invalid javascript is evaluated, pass through unsafely instead of throwing",
-	rewriterLogs: "Enable rewriter logging (debug feature)",
-	captureErrors: "Capture and handle JavaScript errors (debug feature)",
-	debugTrampolines: "Show proxied api in stack traces (debug feature)",
-	debugSourceURL:
-		"Make debugger recognize javascript source urls consistently (debug feature)",
+const debug: Record<keyof DebugSwitches, string> = {
+	debugTrampolines: "Name the called API in stack traces",
+	debugSourceURL: "Show external scripts under their real URL in devtools",
 	antiAntiDebugger:
-		"keep sites from clearing the console or replacing console.log (debug feature)",
-	incumbency:
-		"how a stack frame is traced back to the script that owns it, for identifying the incumbent settings object",
+		"Keep sites from clearing the console or replacing console.log",
+	logRewrites: "Log how long rewrites take, and parse errors",
+	interceptHiddenErrors: "Log every error a site's script catches",
 };
 
 const FlagEditor: Component<
@@ -55,33 +53,32 @@ const FlagEditor: Component<
 		isOpen: boolean;
 		cacheBustStatus: string;
 	}
-> = function (cx) {
+> = function () {
 	this.isOpen = false;
 	this.cacheBustStatus = "";
 
-	const setFlag = <K extends keyof ScramjetFlags>(
-		flag: K,
-		value: ScramjetFlags[K],
-	) => {
-		(flagStore as ScramjetFlags)[flag] = value;
-		Object.assign(controller.scramjetConfig.flags, flagStore);
+	// a controller keeps the options it was made with
+	const apply = () => {
+		try {
+			const url = normalizeHomeUrl(browserState.url);
+			location.search = `?goto=${encodeURIComponent(url)}`;
+		} catch {
+			location.reload();
+		}
 	};
 
-	const setAllFlags = (flags: ScramjetFlags) => {
-		Object.assign(flagStore, flags);
-		Object.assign(controller.scramjetConfig.flags, flagStore);
-	};
-
-	const presetButton = (name: string, flags: ScramjetFlags) => {
-		const keys = Object.keys(flags) as Array<keyof ScramjetFlags>;
-		const [first, ...rest] = keys.map((flag) => use(flagStore[flag]));
+	const presetButton = (name: string, preset: typeof prodPreset) => {
+		const keys = Object.keys(preset) as Array<keyof typeof prodPreset>;
+		const [first, ...rest] = keys.map((key) => use(optionStore[key]));
 		return (
 			<button
 				class="reset-button"
 				aria-pressed={first
 					.zip(...rest)
-					.map(() => `${keys.every((flag) => flagStore[flag] === flags[flag])}`)}
-				on:click={() => setAllFlags(flags)}
+					.map(
+						() => `${keys.every((key) => optionStore[key] === preset[key])}`,
+					)}
+				on:click={() => Object.assign(optionStore, preset)}
 			>
 				{name}
 			</button>
@@ -101,10 +98,6 @@ const FlagEditor: Component<
 			this.cacheBustStatus = "";
 		}, 2000);
 	};
-	cx.mount = async () => {
-		await controller.wait();
-		Object.assign(controller.scramjetConfig.flags, flagStore);
-	};
 
 	return (
 		<div
@@ -123,20 +116,27 @@ const FlagEditor: Component<
 			{use(this.isOpen).andThen(
 				<div class="editor-panel">
 					<div class="header">
-						<h3>Scramjet Feature Flags</h3>
+						<h3>Scramjet Options</h3>
 						<div class="header-actions">
+							<button
+								class="reset-button"
+								title="Loads the demo again with these options"
+								on:click={apply}
+							>
+								Apply
+							</button>
 							<button class="cache-bust-button" on:click={bustCache}>
 								Bust Cache
 							</button>
 							{import.meta.env.DEV ? (
 								<div class="preset-switch">
-									{presetButton("Prod", defaultConfig.flags)}
-									{presetButton("Dev", defaultConfigDev.flags)}
+									{presetButton("Prod", prodPreset)}
+									{presetButton("Dev", devPreset)}
 								</div>
 							) : (
 								<button
 									class="reset-button"
-									on:click={() => setAllFlags(defaultScramjetConfig.flags)}
+									on:click={() => Object.assign(optionStore, defaultPreset)}
 								>
 									Reset to Defaults
 								</button>
@@ -147,54 +147,53 @@ const FlagEditor: Component<
 						<div class="cache-bust-status">{use(this.cacheBustStatus)}</div>,
 					)}
 					<div class="flags-list">
-						{(Object.keys(flagStore) as Array<keyof ScramjetFlags>).map(
-							(flag) =>
-								flag === "incumbency" ? (
-									<label class="flag-item">
-										<div class="flag-info">
-											<span class="flag-name">{flag}</span>
-											<span class="flag-desc">{flagDescriptions[flag]}</span>
-											<select
-												value={use(flagStore.incumbency)}
-												on:change={(e: Event) =>
-													setFlag(
-														"incumbency",
-														(e.target as HTMLSelectElement)
-															.value as IncumbencyMode,
-													)
-												}
-											>
-												{(Object.keys(incumbencyModes) as IncumbencyMode[]).map(
-													(mode) => (
-														<option
-															value={mode}
-															selected={use(flagStore.incumbency).map(
-																(m) => m === mode,
-															)}
-														>
-															{incumbencyModes[mode]}
-														</option>
-													),
-												)}
-											</select>
-										</div>
-									</label>
-								) : (
-									<label class="flag-item">
-										<input
-											type="checkbox"
-											attr:checked={use(flagStore[flag])}
+						<h4>Strategies</h4>
+						{(Object.keys(strategies) as Array<keyof Strategies>).map(
+							(name) => (
+								<label class="flag-item">
+									<div class="flag-info">
+										<span class="flag-name">{name}</span>
+										<span class="flag-desc">{strategies[name].about}</span>
+										<select
 											on:change={(e: Event) =>
-												setFlag(flag, (e.target as HTMLInputElement).checked)
+												Object.assign(optionStore, {
+													[name]: (e.target as HTMLSelectElement).value,
+												})
 											}
-										/>
-										<div class="flag-info">
-											<span class="flag-name">{flag}</span>
-											<span class="flag-desc">{flagDescriptions[flag]}</span>
-										</div>
-									</label>
-								),
+										>
+											{strategies[name].values.map((value) => (
+												<option
+													value={value}
+													selected={use(optionStore[name]).map(
+														(chosen) => chosen === value,
+													)}
+												>
+													{value}
+												</option>
+											))}
+										</select>
+									</div>
+								</label>
+							),
 						)}
+						<h4>Debug</h4>
+						{(Object.keys(debug) as Array<keyof DebugSwitches>).map((name) => (
+							<label class="flag-item">
+								<input
+									type="checkbox"
+									attr:checked={use(optionStore[name])}
+									on:change={(e: Event) =>
+										Object.assign(optionStore, {
+											[name]: (e.target as HTMLInputElement).checked,
+										})
+									}
+								/>
+								<div class="flag-info">
+									<span class="flag-name">{name}</span>
+									<span class="flag-desc">{debug[name]}</span>
+								</div>
+							</label>
+						))}
 					</div>
 				</div>,
 			)}
@@ -362,6 +361,10 @@ FlagEditor.style = css`
 		display: flex;
 		flex-direction: column;
 		gap: 0.75em;
+	}
+
+	.flags-list h4 {
+		margin: 0;
 	}
 
 	.flag-item {

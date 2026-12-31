@@ -155,7 +155,7 @@ fn push_base64(out: &mut String, bytes: &[u8]) {
 fn build_prelude(config: &Config, flags: &Flags, sourcemap: &[u8]) -> String {
 	let mut calls = std::vec::Vec::new();
 
-	if flags.do_sourcemaps && flags.inline_sourcemap {
+	if flags.scramtags && flags.inline_sourcemap {
 		let mut call = format!("{}(\"", config.pushsourcemapfn);
 		push_base64(&mut call, sourcemap);
 		call.push_str(&format!("\",\"{}\")", flags.sourcetag));

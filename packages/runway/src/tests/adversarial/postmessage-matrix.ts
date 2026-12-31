@@ -6,7 +6,7 @@ let mode: "pst" | "lazystamp";
 
 function windowTest(name: string, js: string, autoPass = true): Test {
 	const test = basicTest({ name: `pmatrix-${mode}-${name}`, js, autoPass });
-	test.incumbencyMode = mode;
+	test.scramjet = { strategies: { incumbency: mode } };
 	test.timeoutMs = 5000;
 	return test;
 }
@@ -54,7 +54,7 @@ function crossOriginDelivery(
 			],
 		},
 	});
-	test.incumbencyMode = mode;
+	test.scramjet = { strategies: { incumbency: mode } };
 	test.timeoutMs = 5000;
 	return test;
 }
@@ -483,7 +483,7 @@ export default (["pst", "lazystamp"] as const).flatMap((value) => {
 	return cases().map((test) => {
 		if (!test.name.includes(`pmatrix-${mode}-`))
 			test.name = test.name.replace("pmatrix-", `pmatrix-${mode}-`);
-		test.incumbencyMode = mode;
+		test.scramjet = { strategies: { incumbency: mode } };
 		return test;
 	});
 });

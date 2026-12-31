@@ -1,7 +1,7 @@
 import { basicTest } from "../../../testcommon.ts";
 
 // browser.js (packages/chrome/src/proxy/scramjet.ts) runs scramjet with
-// defaultConfigDev.flags, i.e. debugTrampolines: true. Measure under both.
+// devOptions, i.e. debugTrampolines: true. Measure under both.
 const js = `
 	const med = (a) => { a.sort((x, y) => x - y); return +a[a.length >> 1].toFixed(2); };
 	const install = [];
@@ -35,13 +35,13 @@ const on = basicTest({
 	autoPass: false,
 	scramjetOnly: true,
 });
-(on as any).debugTrampolines = true;
+on.scramjet = { debug: { debugTrampolines: true } };
 const off = basicTest({
 	name: "rv10-prodflags-perf-trampolines-off",
 	js,
 	autoPass: false,
 	scramjetOnly: true,
 });
-(off as any).debugTrampolines = false;
+off.scramjet = { debug: { debugTrampolines: false } };
 
 export default [on, off];

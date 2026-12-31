@@ -35,19 +35,15 @@ pub struct Config {
 	pub tempunusedid: String,
 }
 
-/// How a stack frame is traced back to the script that owns it, which is what
-/// lets an incumbent settings object be identified. The mirror of
-/// `IncumbencyMode` in `types.ts`, and what arrives here is the configured
-/// mode already downgraded to what the engine can actually do.
+/// The `incumbency` strategy, see `Strategies` in `types.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum IncumbencyMode {
-	/// `Error.prepareStackTrace` plus `CallSite.getScriptHash`, both V8 only
+	/// the script registers itself in its prelude
 	Pst,
-	/// not implemented yet; acts as `None`
+	/// every call goes through `callfn`
 	Stamp,
-	/// not implemented yet; acts as `None`
+	/// calls written as `postMessage` go through `callfn`
 	LazyStamp,
-	/// no attribution
 	#[default]
 	None,
 }
@@ -103,13 +99,13 @@ pub struct Flags {
 	pub script_id: String,
 
 	pub is_module: bool,
-	pub capture_errors: bool,
-	pub do_sourcemaps: bool,
+	pub intercept_hidden_errors: bool,
+	pub scramtags: bool,
 	/// whether the sourcemap has to be handed over by the script itself, from
 	/// its prelude, rather than by the caller - which it cannot be when the
 	/// consumer lives in another realm
 	pub inline_sourcemap: bool,
-	pub disable_computed_wrap: bool,
+	pub unchecked_computed_keys: bool,
 	/// a statement to run first in an event handler content attribute's body,
 	/// after its directives like the rest of the prelude. Empty for anything
 	/// that is not one

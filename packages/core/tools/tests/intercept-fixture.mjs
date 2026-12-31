@@ -48,7 +48,7 @@ globalThis.fixture = {
 			objectPrototypes: new WeakMap(),
 			instanceof: () => false,
 		};
-		client.flagEnabled = () => false;
+		client.context = { config: { debug: {} } };
 		client.nativeStore = new Map();
 		client.saveNatives();
 		return client;

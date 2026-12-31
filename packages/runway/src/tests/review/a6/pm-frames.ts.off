@@ -66,7 +66,7 @@ for (const mode of modes) {
 				],
 			},
 		});
-		(test as any).incumbencyMode = mode;
+		test.scramjet = { strategies: { incumbency: mode } };
 		test.timeoutMs = 8000;
 		tests.push(test);
 	}
@@ -110,7 +110,7 @@ for (const mode of modes) {
 				],
 			},
 		});
-		(test as any).incumbencyMode = mode;
+		test.scramjet = { strategies: { incumbency: mode } };
 		test.timeoutMs = 8000;
 		tests.push(test);
 	}

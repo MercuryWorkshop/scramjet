@@ -1,6 +1,7 @@
 import http from "http";
 import type { AddressInfo, Server, Socket } from "node:net";
 import type { FrameLocator, Page } from "playwright";
+import type { ScramjetOptions } from "@mercuryworkshop/scramjet";
 
 /** Starts a test's own server on a free port, and returns the port. */
 export function listen(server: Server): Promise<number> {
@@ -30,9 +31,8 @@ export type DirectTestContext = {
 export type Test = {
 	name: string;
 	port: number;
-	/** Override the proxy's incumbency mode for this test's navigation. */
-	debugTrampolines?: boolean;
-	incumbencyMode?: "pst" | "stamp" | "lazystamp" | "none";
+	/** The scramjet options of this test's frame. */
+	scramjet?: ScramjetOptions;
 	/**
 	 * Hostname used in the URL passed to the harness (default `localhost`).
 	 * Cleartext traffic goes to `127.0.0.1:testPort` with a matching `Host` header (no `/etc/hosts`).

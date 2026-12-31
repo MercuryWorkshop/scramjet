@@ -57,13 +57,13 @@ pub struct RewriterOptions {
 	is_module: bool,
 
 	#[clap(long, default_value_t = false)]
-	capture_errors: bool,
+	intercept_hidden_errors: bool,
 	#[clap(long, default_value_t = false)]
-	do_sourcemaps: bool,
+	scramtags: bool,
 	#[clap(long, default_value_t = false)]
 	inline_sourcemap: bool,
 	#[clap(long, default_value_t = false)]
-	disable_computed_wrap: bool,
+	unchecked_computed_keys: bool,
 	#[clap(long, default_value = "none")]
 	incumbency: IncumbencyMode,
 }

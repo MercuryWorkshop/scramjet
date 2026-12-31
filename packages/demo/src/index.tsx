@@ -4,7 +4,7 @@ import LibcurlClient from "@mercuryworkshop/libcurl-transport";
 import EpoxyClient from "@mercuryworkshop/epoxy-transport";
 import { Controller } from "@mercuryworkshop/scramjet-controller";
 import { HttpCachePlugin } from "@mercuryworkshop/scramjet-utils";
-import { defaultScramjetConfig, demoSettingsStore } from "./store";
+import { chosenOptions, demoSettingsStore } from "./store";
 
 let app = document.getElementById("app")!;
 
@@ -95,7 +95,7 @@ async function init() {
 		controller = new Controller({
 			serviceworker: readySw,
 			transport: getTransport(),
-			scramjetConfig: defaultScramjetConfig,
+			scramjet: chosenOptions(),
 		});
 		await controller.wait();
 		console.log(controller);

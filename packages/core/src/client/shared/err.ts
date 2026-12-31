@@ -7,7 +7,7 @@ import {
 } from "@/shared/snapshot";
 
 export const enabled = (client: ScramjetClient) =>
-	client.flagEnabled("captureErrors");
+	client.config.debug.interceptHiddenErrors;
 export function argdbg(arg, recurse = []) {
 	switch (typeof arg) {
 		case "string":

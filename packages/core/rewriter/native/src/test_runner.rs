@@ -188,10 +188,10 @@ function check(val) {
 			sourcetag: String::from("glongle1"),
 			is_module: false,
 
-			capture_errors: false,
-			do_sourcemaps: false,
+			intercept_hidden_errors: false,
+			scramtags: false,
 			inline_sourcemap: false,
-			disable_computed_wrap: false,
+			unchecked_computed_keys: false,
 			incumbency: IncumbencyMode::None,
 		};
 

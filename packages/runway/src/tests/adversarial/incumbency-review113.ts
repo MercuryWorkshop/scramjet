@@ -17,7 +17,7 @@ const invalidTargetOrigin = basicTest({
 		assertEqual(threw, true, "an invalid targetOrigin must throw SyntaxError");
 	`,
 });
-invalidTargetOrigin.incumbencyMode = "stamp";
+invalidTargetOrigin.scramjet = { strategies: { incumbency: "stamp" } };
 
 const windowTransfer = basicTest({
 	name: "review113-postmessage-transfer-list",
@@ -33,7 +33,7 @@ const windowTransfer = basicTest({
 		window.postMessage({ tag: "transferred", port: channel.port2 }, "*", [channel.port2]);
 	`,
 });
-windowTransfer.incumbencyMode = "stamp";
+windowTransfer.scramjet = { strategies: { incumbency: "stamp" } };
 
 const windowTransferOptions = basicTest({
 	name: "review113-postmessage-transfer-options",
@@ -51,7 +51,7 @@ const windowTransferOptions = basicTest({
 		);
 	`,
 });
-windowTransferOptions.incumbencyMode = "stamp";
+windowTransferOptions.scramjet = { strategies: { incumbency: "stamp" } };
 
 // The event origin is the sender's origin, fixed when it posts the message.
 const senderOrigin = multiFrameTest({
@@ -75,7 +75,7 @@ const senderOrigin = multiFrameTest({
 		],
 	},
 });
-senderOrigin.incumbencyMode = "stamp";
+senderOrigin.scramjet = { strategies: { incumbency: "stamp" } };
 
 // MessagePort and Worker events have an empty origin, including one-argument sends.
 // https://html.spec.whatwg.org/multipage/web-messaging.html#dom-messageport-postmessage
@@ -131,7 +131,7 @@ function boundCallbackTest(mode: "pst" | "stamp" | "lazystamp") {
 				`,
 			},
 		}),
-		{ incumbencyMode: mode, timeoutMs: 10000 }
+		{ scramjet: { strategies: { incumbency: mode } }, timeoutMs: 10000 }
 	);
 }
 
@@ -150,7 +150,10 @@ const strictAfterComment = Object.assign(
 			}, true);
 		</script></body></html>`,
 	}),
-	{ incumbencyMode: "pst" as const, timeoutMs: 10000 }
+	{
+		scramjet: { strategies: { incumbency: "pst" as const } },
+		timeoutMs: 10000,
+	}
 );
 
 const noneArrayPayload = Object.assign(
@@ -164,7 +167,10 @@ const noneArrayPayload = Object.assign(
 			window.postMessage(["array-payload"], "*");
 		`,
 	}),
-	{ incumbencyMode: "none" as const, timeoutMs: 10000 }
+	{
+		scramjet: { strategies: { incumbency: "none" as const } },
+		timeoutMs: 10000,
+	}
 );
 
 export default [

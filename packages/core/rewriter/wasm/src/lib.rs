@@ -79,10 +79,10 @@ fn get_js_flags(obj: &Object, base: String, is_module: bool) -> Result<Flags> {
 		script_id: get_str(obj, "scriptId")?,
 		is_module,
 
-		do_sourcemaps: get_bool(obj, "sourcemaps")?,
+		scramtags: get_str(obj, "functionSource")? == "scramtags",
 		inline_sourcemap: get_bool(obj, "inlineSourcemap")?,
-		capture_errors: get_bool(obj, "captureErrors")?,
-		disable_computed_wrap: get_bool(obj, "disableComputedWrap")?,
+		intercept_hidden_errors: get_bool(obj, "interceptHiddenErrors")?,
+		unchecked_computed_keys: get_str(obj, "computedKeys")? == "unchecked",
 		handler_prelude: get_str(obj, "handlerPrelude").unwrap_or_default(),
 
 		incumbency: get_incumbency(obj, "incumbency")?,

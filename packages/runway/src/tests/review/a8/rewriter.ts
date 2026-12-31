@@ -2,7 +2,7 @@ import { basicTest, htmlTest, type Test } from "../../../testcommon.ts";
 
 // JS rewriter review (agent 8). Tests are run with no incumbency override
 // (Chrome default = pst on develop), and again with lazystamp / stamp where
-// the rewriter output differs. main ignores `incumbencyMode`.
+// the rewriter output differs. main ignores `scramjet`.
 
 const tests: Test[] = [];
 
@@ -10,7 +10,7 @@ type Mode = "pst" | "stamp" | "lazystamp" | "none" | undefined;
 function withMode(t: Test, mode: Mode): Test {
 	if (mode) {
 		t.name = `${t.name}-${mode}`;
-		t.incumbencyMode = mode;
+		t.scramjet = { strategies: { incumbency: mode } };
 	}
 	return t;
 }

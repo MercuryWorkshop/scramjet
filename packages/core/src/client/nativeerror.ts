@@ -231,7 +231,7 @@ export class NativeErrors {
 	 *
 	 * What it cannot hide is the frames the interceptor machinery adds beneath
 	 * the member. Those are `shared/error.ts`'s job, and it only runs with the
-	 * `cleanErrors` flag on.
+	 * `stackLeaks` strategy at `pst`.
 	 */
 	private stamp<T extends object>(error: T, caller: AnyFunction): T {
 		if (this.captureStackTrace) this.captureStackTrace(error, caller);

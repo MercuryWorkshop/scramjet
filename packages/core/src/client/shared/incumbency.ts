@@ -13,7 +13,6 @@ import {
 	CallSite_getScriptNameOrSourceURL,
 	CallSite_isEval,
 	CallSite_isToplevel,
-	incumbencyMode,
 	rawCallSites,
 	siteCall,
 	siteRead,
@@ -44,7 +43,7 @@ export type ScriptRealm = {
  * globals - a global nothing calls is a surface for nothing.
  */
 export const enabled = (client: ScramjetClient) => {
-	const mode = incumbencyMode(client.context);
+	const mode = client.config.strategies.incumbency;
 
 	return mode === "pst" || mode === "stamp" || mode === "lazystamp";
 };
@@ -69,14 +68,14 @@ export function incumbentClient(client: ScramjetClient): ScramjetClient | null {
  * the trampoline, with `debugTrampolines` on.
  */
 export const interceptDepth = (client: ScramjetClient) =>
-	client.flagEnabled("debugTrampolines") ? 9 : 8;
+	client.config.debug.debugTrampolines ? 9 : 8;
 
 /**
  * The same for a `client.Proxy` handler: the handler, the slot's dispatch and
  * layer, and the proxy's `apply` - plus its debug trampoline when enabled.
  */
 const proxyDepth = (client: ScramjetClient) =>
-	client.flagEnabled("debugTrampolines") ? 6 : 5;
+	client.config.debug.debugTrampolines ? 6 : 5;
 
 /**
  * The incumbent for the member whose body called this, `depth` frames above
@@ -95,7 +94,7 @@ export function incumbentFor(
 	client: ScramjetClient,
 	depth: number
 ): ScramjetClient | null {
-	const mode = incumbencyMode(client.context);
+	const mode = client.config.strategies.incumbency;
 
 	if (mode === "pst") {
 		// rawCallSites and this function, then the member's own frames
@@ -185,7 +184,7 @@ function callWithBackupIncumbent(
 	const depth = stack.length;
 	stack[depth] = incumbent;
 
-	const mode = incumbencyMode(client.context);
+	const mode = client.config.strategies.incumbency;
 	if (mode === "stamp" || mode === "lazystamp") {
 		box.incumbent = incumbent.global as Self;
 	}
@@ -198,7 +197,7 @@ function callWithBackupIncumbent(
 }
 
 export default function (client: ScramjetClient, self: Self) {
-	const mode = incumbencyMode(client.context);
+	const mode = client.config.strategies.incumbency;
 
 	installBind(client);
 

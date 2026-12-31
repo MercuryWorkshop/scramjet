@@ -5,8 +5,8 @@
 import "./global.d";
 import { base64ToBytes } from "@/shared/util";
 import { setWasm } from "@rewriters/wasm";
-import { pstAvailable } from "@/shared/incumbency";
-import { ScramjetVersionInfo, ScramjetConfig } from "./types";
+import { prepareStackTraceAvailable, pstAvailable } from "@/shared/incumbency";
+import { ScramjetVersionInfo, ScramjetConfig, ScramjetOptions } from "./types";
 
 declare const VERSION: string;
 declare const COMMITHASH: string;
@@ -36,32 +36,31 @@ export const defaultConfig: ScramjetConfig = {
 		tempcalleeid: "$scramjet$tempcallee",
 		tempunusedid: "$scramjet$tempunused",
 	},
-	flags: {
-		disableComputedWrap: false,
-		rewriterLogs: false,
-		captureErrors: false,
-		cleanErrors: true,
-		sourcemaps: true,
-		allowInvalidJs: true,
+	strategies: {
+		incumbency: pstAvailable ? "pst" : "lazystamp",
+		computedKeys: "checked",
+		functionSource: "scramtags",
+		stackLeaks: prepareStackTraceAvailable ? "pst" : "none",
+		invalidScripts: "run",
+	},
+	debug: {
 		debugTrampolines: false,
 		debugSourceURL: false,
 		antiAntiDebugger: false,
-		incumbency: pstAvailable ? "pst" : "lazystamp",
+		logRewrites: false,
+		interceptHiddenErrors: false,
 	},
 	maskedfiles: [],
 };
 
-export const defaultConfigDev: ScramjetConfig = {
-	...defaultConfig,
-	flags: {
-		...defaultConfig.flags,
-		rewriterLogs: false,
-		captureErrors: true,
-		cleanErrors: false,
+/** For working on scramjet: everything a page's scripts do is easier to see. */
+export const devOptions: ScramjetOptions = {
+	strategies: { stackLeaks: "none", invalidScripts: "block" },
+	debug: {
 		debugTrampolines: true,
 		debugSourceURL: true,
 		antiAntiDebugger: true,
-		allowInvalidJs: false,
+		interceptHiddenErrors: true,
 	},
 };
 
@@ -75,5 +74,6 @@ export * from "./symbols";
 export * from "./types";
 export * from "./Tap";
 export * from "./shared";
+export { settleConfig } from "./shared/config";
 export * from "./fetch";
 export * from "./client";

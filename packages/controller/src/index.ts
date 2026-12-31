@@ -10,6 +10,7 @@ import {
 	rewriteUrl,
 	ScramjetFetchHandler,
 	ScramjetHeaders,
+	settleConfig,
 	setWasm,
 	splitFragment,
 	Tap,
@@ -17,8 +18,8 @@ import {
 	type FetchHooks,
 	type ScramjetConfig,
 	type ScramjetContext,
-	type ScramjetFlags,
 	type ScramjetInterface,
+	type ScramjetOptions,
 	Plugin,
 	unrewriteUrl,
 } from "@mercuryworkshop/scramjet";
@@ -66,10 +67,8 @@ export const config: Config = {
 	},
 };
 
-const scramjetConfig: Partial<ScramjetConfig> = {
-	flags: {
-		...scramjetDefaultConfig.flags,
-	},
+const scramjetConfig: ScramjetConfig = {
+	...scramjetDefaultConfig,
 	maskedfiles: ["inject.js", "scramjet.wasm.js"],
 };
 
@@ -96,16 +95,16 @@ type ControllerInit = {
 	serviceworker: ServiceWorker;
 	transport: ProxyTransport;
 	config?: Partial<Config>;
-	scramjetConfig?: Partial<ScramjetConfig>;
+	scramjet?: ScramjetOptions;
 };
 
 type FrameOptions = {
 	plugins?: ManagedPlugin[];
 	/**
-	 * Overrides of the controller's flags for this frame, and for everything
-	 * loaded in it: its subframes and workers run with the same flags.
+	 * These go over the controller's, for this frame and everything loaded in
+	 * it: its subframes and workers.
 	 */
-	flags?: Partial<ScramjetFlags>;
+	scramjet?: ScramjetOptions;
 };
 
 export class Controller {
@@ -333,14 +332,10 @@ export class Controller {
 
 	constructor(public init: ControllerInit) {
 		assertRuntimeScramjetVersion();
+		this.scramjetConfig = settleConfig(init.scramjet ?? {}, scramjetConfig);
 		this.id = makeId();
 		this.cookieStorage = new CookieStorage(this.cookieJar, this.id);
 		this.config = deepMerge(config, init.config || {}) as Config;
-		this.scramjetConfig = deepMerge(scramjetConfig, scramjetDefaultConfig);
-		this.scramjetConfig = deepMerge(
-			this.scramjetConfig,
-			init.scramjetConfig || {}
-		) as ScramjetConfig;
 		this.prefix = this.config.prefix + this.id + "/";
 		this.serviceWorkerController = init.serviceworker;
 
@@ -556,10 +551,7 @@ function yieldGetInjectScripts(
 export class Frame {
 	id: string;
 	prefix: string;
-	/**
-	 * The controller's config with this frame's flags applied. A frame with its
-	 * own flags takes a copy when it is created.
-	 */
+	/** The controller's config with this frame's options over it. */
 	scramjetConfig: ScramjetConfig;
 	fetchHandler: ScramjetFetchHandler;
 	hooks: {
@@ -638,14 +630,10 @@ export class Frame {
 	) {
 		this.id = makeId();
 		this.prefix = this.controller.prefix + this.id + "/";
-		// without overrides the frame shares the controller's config, so changes
-		// to it still reach the frame
-		this.scramjetConfig = options.flags
-			? {
-					...controller.scramjetConfig,
-					flags: { ...controller.scramjetConfig.flags, ...options.flags },
-				}
-			: controller.scramjetConfig;
+		this.scramjetConfig = settleConfig(
+			options.scramjet ?? {},
+			controller.scramjetConfig
+		);
 
 		this.fetchHandler = new ScramjetFetchHandler({
 			crossOriginIsolated: self.crossOriginIsolated,

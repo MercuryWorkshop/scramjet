@@ -144,16 +144,16 @@ export class ScramjetFetchHandler extends EventTarget {
 	public rewritesStored = 0;
 
 	/**
-	 * What a script's rewrite takes from the context, as a key. Made anew each
-	 * time: the embedder can change its config under a live frame. The codec
+	 * What a script's rewrite takes from the context, as a key. The codec
 	 * is a function, so it is told apart by what it makes of `url`.
 	 */
 	rewriteFingerprint(url: string): string {
 		const { config, interface: iface } = this.context;
 
 		return JSON_stringify([
-			config.flags,
 			config.globals,
+			config.strategies,
+			config.debug,
 			iface.codecEncode(url),
 		]);
 	}

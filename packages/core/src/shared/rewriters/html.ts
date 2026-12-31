@@ -44,7 +44,6 @@ import {
 	_WeakSet,
 	Math_max,
 } from "@/shared/snapshot";
-import { flagEnabled } from "..";
 import {
 	getScriptBlockTypeString,
 	isModuleScriptType,
@@ -759,7 +758,7 @@ export function rewriteHtml(
 ) {
 	const before = Performance_now();
 	const ret = rewriteHtmlInner(html, context, meta, htmlcontext);
-	if (flagEnabled("rewriterLogs", context)) {
+	if (context.config.debug.logRewrites) {
 		dbg.time(meta, before, "html rewrite");
 	}
 
