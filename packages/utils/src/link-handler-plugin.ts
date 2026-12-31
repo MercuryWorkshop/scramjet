@@ -1,14 +1,13 @@
 import { ManagedPlugin } from "@mercuryworkshop/scramjet-controller";
 import type { Frame } from "@mercuryworkshop/scramjet-controller";
-import type { AddAlwaysLastEventListener } from "./alwaysLastBubble";
 import { EventHandlerPlugin } from "./event-handler-plugin";
 
 export type LinkHandlerPluginOptions = {};
 
 /**
- * Intercepts anchor clicks and middle-clicks so they open in a new tab via a
- * callback instead of the browser default. Requires {@link EventHandlerPlugin}
- * on the same frame.
+ * Calls back with a link's URL where a click on it would open a new tab: a
+ * `target="_blank"` link, a middle click, or a click with ctrl, cmd or shift.
+ * Not for `window.open`. Requires {@link EventHandlerPlugin} on the same frame.
  */
 export class LinkHandlerPlugin extends ManagedPlugin {
 	constructor(
@@ -19,55 +18,44 @@ export class LinkHandlerPlugin extends ManagedPlugin {
 	}
 
 	install(frame: Frame): void {
+		const eventHandler = frame.plugins.find(
+			(p): p is EventHandlerPlugin => p.name === "event-handler"
+		)!;
+
 		this.tap(
 			frame.hooks.init.post,
-			(_context) => {
-				const eventHandler = frame.plugins.find(
-					(p): p is EventHandlerPlugin => p.name === "event-handler"
-				)!;
-				const attachAnchorListeners = (node: HTMLAnchorElement) => {
-					const openInNewTab = () => {
-						this.onNewTab(node.href);
-					};
+			({ window, client }) => {
+				const activation = new client.native.UserActivation(
+					window.navigator.userActivation
+				);
+				const onClick = (e: MouseEvent) => {
+					if (e.defaultPrevented || e.button > 1) return;
+					// its new tab can't be prevented
+					if (!e.cancelable) return;
+					// a popup blocker stops a script's click that no user caused
+					if (!e.isTrusted && !activation.isActive) return;
+					const link = e
+						.composedPath()
+						.find((node): node is HTMLAnchorElement =>
+							client.box.instanceof(node, "HTMLAnchorElement")
+						);
+					// a mailto: link or a download opens no tab
+					if (!link || !/^https?:/.test(link.href)) return;
+					if (link.hasAttribute("download")) return;
 
-					eventHandler.addEventListener(node, "click", (e: MouseEvent) => {
-						if (e.button !== 0) return;
-						e.preventDefault();
-						e.stopPropagation();
-						e.stopImmediatePropagation();
-						openInNewTab();
-					});
+					const newTab =
+						e.button === 1 ||
+						e.ctrlKey ||
+						e.metaKey ||
+						e.shiftKey ||
+						link.target.toLowerCase() === "_blank";
+					if (!newTab) return;
 
-					eventHandler.addEventListener(node, "auxclick", (e: MouseEvent) => {
-						if (e.button !== 1) return;
-						e.preventDefault();
-						e.stopPropagation();
-						e.stopImmediatePropagation();
-						openInNewTab();
-					});
+					e.preventDefault();
+					this.onNewTab(link.href);
 				};
-
-				const anchorObserver = new MutationObserver((mutations) => {
-					mutations.forEach((mutation) => {
-						// https://issues.chromium.org/issues/440360422
-						setTimeout(() => {
-							mutation.addedNodes.forEach((_node) => {
-								const node = _node as HTMLAnchorElement;
-								if ("tagName" in node && node.tagName == "A") {
-									attachAnchorListeners(node);
-								}
-							});
-						}, 2000);
-					});
-				});
-				anchorObserver.observe(window.document, {
-					childList: true,
-					subtree: true,
-				});
-
-				window.addEventListener("load", () => {
-					window.document.querySelectorAll("*").forEach((e) => e);
-				});
+				eventHandler.addEventListener(window, "click", onClick);
+				eventHandler.addEventListener(window, "auxclick", onClick);
 			},
 			{ after: ["event-handler"] }
 		);
