@@ -12,29 +12,9 @@
 
 import { ScramjetClient } from "@client/index";
 import { Arguments, Returns, Type } from "@client/webidl";
-import { SCRAMJETCLIENT } from "@/symbols";
 
 export default function (client: ScramjetClient, self: Self) {
-	/**
-	 * The child's window, hooked on the way out.
-	 *
-	 * A cross-origin child - a frame pointing somewhere the proxy does not
-	 * serve - throws on the `in` check, and there is nothing to install there
-	 * anyway, so it is handed back as it is.
-	 */
-	const hook = (realwin: Window | null, frame: HTMLElement): Window | null => {
-		if (!realwin) return realwin;
-
-		try {
-			if (!(SCRAMJETCLIENT in realwin)) {
-				client.init.hookSubcontext(realwin as Self, frame as HTMLIFrameElement);
-			}
-		} catch {
-			// cross-origin, so there is no reaching into it from here
-		}
-
-		return realwin;
-	};
+	client.frames.watch(self.document);
 
 	/** The child's document, by way of its window, which is what carries the client. */
 	const contentDocument = (
@@ -42,7 +22,7 @@ export default function (client: ScramjetClient, self: Self) {
 		frame: HTMLElement,
 		native: Document | null
 	): Document | null => {
-		if (!hook(realwin, frame)) return native;
+		if (!client.frames.hook(realwin, frame)) return native;
 
 		try {
 			return realwin.document;
@@ -54,7 +34,7 @@ export default function (client: ScramjetClient, self: Self) {
 	client.Intercept(class extends HTMLIFrameElement {
 		@Type("WindowProxy?")
 		get contentWindow(): Window | null {
-			return hook(super.contentWindow, this);
+			return client.frames.hook(super.contentWindow, this);
 		}
 
 		@Type("Document?")
@@ -79,7 +59,7 @@ export default function (client: ScramjetClient, self: Self) {
 	client.Intercept(class extends HTMLObjectElement {
 		@Type("WindowProxy?")
 		get contentWindow(): Window | null {
-			return hook(super.contentWindow, this);
+			return client.frames.hook(super.contentWindow, this);
 		}
 
 		@Type("Document?")
@@ -109,7 +89,7 @@ export default function (client: ScramjetClient, self: Self) {
 
 			const view = document.defaultView;
 			if (!view) return document;
-			hook(view, this);
+			client.frames.hook(view, this);
 
 			return view.document;
 		}
@@ -119,7 +99,7 @@ export default function (client: ScramjetClient, self: Self) {
 		client.Intercept(class extends HTMLFrameElement {
 			@Type("WindowProxy?")
 			get contentWindow(): Window | null {
-				return hook(super.contentWindow, this);
+				return client.frames.hook(super.contentWindow, this);
 			}
 
 			@Type("Document?")

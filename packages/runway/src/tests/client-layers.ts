@@ -190,6 +190,8 @@ export default [
 			const SJ = Symbol.for("scramjet client global");
 			const parentClient = window[SJ];
 			const f = document.createElement("iframe");
+			// its load event never comes, so scramjet does not hook it by itself
+			f.src = "about:blank#x";
 			document.body.appendChild(f);
 			const w = window[0];
 			assertEqual(SJ in w, false, "the child is not hooked yet");

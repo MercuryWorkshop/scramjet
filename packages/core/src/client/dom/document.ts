@@ -41,6 +41,17 @@ export default function (client: ScramjetClient, self: Self) {
 		return writer;
 	}
 
+	/**
+	 * Writing to a finished document opens it, which takes our listener off, and
+	 * the same write can bring frames. So an empty write opens it first, and the
+	 * listener is back before the markup comes. In a document that's still being
+	 * parsed, neither does anything.
+	 */
+	function openForWriting(document: Document) {
+		new client.native.Document(document).write("");
+		client.frames.watch(document);
+	}
+
 	// https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html
 	client.Intercept(class extends Document {
 		@Arguments("optional USVString", "optional DOMString", "optional DOMString")
@@ -62,18 +73,24 @@ export default function (client: ScramjetClient, self: Self) {
 
 			resetDocumentWriter(this);
 
-			return super.open(args[0], args[1]);
+			const opened = super.open(args[0], args[1]);
+			// which took the listeners off it
+			client.frames.watch(this);
+
+			return opened;
 		}
 
 		@Arguments("(TrustedHTML or DOMString)...")
 		@Returns("undefined")
 		write(...text: string[]): void {
+			openForWriting(this);
 			super.write(getDocumentWriter(this).write(Array_join(text, "")));
 		}
 
 		@Arguments("(TrustedHTML or DOMString)...")
 		@Returns("undefined")
 		writeln(...text: string[]): void {
+			openForWriting(this);
 			super.write(getDocumentWriter(this).write(Array_join(text, "") + "\n"));
 		}
 

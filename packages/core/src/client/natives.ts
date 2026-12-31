@@ -29,6 +29,7 @@ export const NATIVE_INTERFACES = [
 	"EventSource",
 	"EventTarget",
 	"FileSystemDirectoryHandle",
+	"HTMLFrameElement",
 	"HTMLIFrameElement",
 	"HTMLTemplateElement",
 	"Headers",

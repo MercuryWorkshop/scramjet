@@ -32,6 +32,7 @@ import {
 	type NativeInterface,
 	type NativeViews,
 } from "./natives";
+import { FrameHooks } from "./frames";
 import { Patcher, type Proxy, type Trap } from "./patching";
 import { ScramjetConfig } from "@/types";
 import { Tap } from "@/Tap";
@@ -279,6 +280,8 @@ export class ScramjetClient {
 	attributes: AttributeLayer;
 	/** The text layer: a script's and a style's source, and the text around them. */
 	text: TextLayer;
+	/** Hooks the windows of the document's frames. */
+	frames: FrameHooks;
 	/** Every member patched in this realm, and how: see {@link Patcher}. */
 	private readonly patcher: Patcher;
 
@@ -393,6 +396,7 @@ export class ScramjetClient {
 		this.errors = new NativeErrors(global as Self);
 		this.attributes = new AttributeLayer(this);
 		this.text = new TextLayer(this);
+		this.frames = new FrameHooks(this);
 		this.patcher = new Patcher(this);
 
 		this.box.registerClient(this, global as Self);
@@ -503,6 +507,8 @@ export class ScramjetClient {
 		if (init.cookies !== undefined) {
 			this.context.cookieJar.load(init.cookies);
 		}
+		// the client was hooked on the blank document before this one
+		this.frames.watch(this.global.document);
 	}
 
 	hook() {
