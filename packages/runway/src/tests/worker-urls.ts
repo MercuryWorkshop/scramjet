@@ -44,6 +44,8 @@ const FILES: Record<string, string> = {
 	"/entry-chunk.js":
 		RUN +
 		"onmessage = async () => { const { same } = await import('./lazy-chunk.js'); postMessage(runs + ' ' + same(own)) }",
+	"/shared-entry.js":
+		"export const own = {}; onconnect = async (e) => { const port = e.ports[0]; port.postMessage((await import('./shared-entry.js')).own === own) }",
 	"/lazy-chunk.js":
 		"import { own } from './entry-chunk.js'; export const same = (o) => o === own",
 };
@@ -242,6 +244,18 @@ const asked = (url) => answer(() => {
 });
 check("lazy chunk", await asked("/entry-chunk.js"), "1 true");
 check("blob", await asked(blob("export const own = {}; self.runs = (self.runs ?? 0) + 1; onmessage = async () => postMessage(runs + ' ' + ((await import(import.meta.url)).own === own))")), "1 true");`
+	),
+	page(
+		// what the worker was asked for with must not show in its URL
+		"entry-imported-back-with-credentials",
+		`const options = { type: "module", credentials: "include" };
+check("dependency", await answer(() => new Worker("/cycle.js", options)), "1 true");
+check("lazy chunk", await answer(() => {
+	const worker = new Worker("/entry-chunk.js", options);
+	worker.postMessage(0);
+	return worker;
+}), "1 true");
+check("shared", await answer(() => new SharedWorker("/shared-entry.js", options)), true);`
 	),
 	page(
 		// the worker has no handler yet when the message is sent
