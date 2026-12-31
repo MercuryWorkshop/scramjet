@@ -571,6 +571,38 @@ export default [
 		},
 	}),
 
+	// the site gets the page's code and reason, not only the page its own back.
+	// Expected to fail under the harness: libcurl sends no close frame at all
+	serverTest({
+		name: "wsfidelity-close-reaches-server",
+		autoPass: false,
+		js: `
+			const id = Math.random().toString(36).slice(2);
+			const socket = new WebSocket("ws://localhost:" + location.port + "/" + id);
+			socket.onopen = () => socket.close(3000, "done");
+			await new Promise((resolve) => (socket.onclose = resolve));
+			const received = await fetch("/closed/" + id).then((r) => r.text());
+			assertEqual(received, "3000:done", "the close the server received");
+			pass();
+		`,
+		async start(server) {
+			// bare and scramjet share this server, so each socket has its id
+			const closes = new Map<string, Promise<string>>();
+			new WebSocketServer({ server }).on("connection", (socket, req) => {
+				closes.set(
+					req.url!.slice(1),
+					new Promise((resolve) =>
+						socket.on("close", (code, reason) => resolve(`${code}:${reason}`))
+					)
+				);
+			});
+			server.on("request", async (req, res) => {
+				const [, route, id] = req.url!.split("/");
+				if (route === "closed") res.end(await closes.get(id));
+			});
+		},
+	}),
+
 	// a send on a CLOSED socket is discarded without throwing, like one on a
 	// CLOSING socket
 	serverTest({
