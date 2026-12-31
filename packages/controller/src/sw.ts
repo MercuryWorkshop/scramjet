@@ -54,13 +54,14 @@ class ControllerReference {
 					const ids: string[] = [];
 					const promises: Promise<string>[] = [];
 
-					// Navigation fetches (document/iframe) deliver cookies via the inject
+					// Navigation fetches (document/iframe/frame) deliver cookies via the inject
 					// script's embedded cookieJar dump — the destination page doesn't have
 					// inject.ts loaded yet to ack, so awaiting would deadlock. Broadcast
 					// so any already-loaded clients can update their jars, but don't wait.
 					const isNavigation =
 						options?.destination === "document" ||
-						options?.destination === "iframe";
+						options?.destination === "iframe" ||
+						options?.destination === "frame";
 
 					for (const client of clients) {
 						const id = makeId();
