@@ -24,10 +24,8 @@ import {
 	Reflect_construct,
 	Object_getOwnPropertyDescriptor,
 	Object_defineProperty,
-	Object_defineProperties,
 	_Map,
 	_WeakMap,
-	Object_create,
 	Object_getOwnPropertyDescriptors,
 	Object_getPrototypeOf,
 	Object_setPrototypeOf,
@@ -258,10 +256,10 @@ type Slot = {
  * `super.parseHTMLUnsafe` because it genuinely is a static in lib.dom; nothing
  * on the global is.
  *
- * `client.native.window` is built by walking the global's whole prototype
- * chain - a worker's members are on `WorkerGlobalScope.prototype`, not the
- * global - and passing `this` keeps the receiver the page used, so the
- * native's own brand check still runs.
+ * `client.native.window` looks through the global's whole prototype chain - a
+ * worker's members are on `WorkerGlobalScope.prototype`, not the global - and
+ * passing `this` keeps the receiver the page used, so the native's own brand
+ * check still runs.
  */
 export const GlobalScope = class {} as unknown as typeof Window;
 
@@ -272,28 +270,12 @@ export class Patcher {
 	private slotsByNative = new _WeakMap<object, Slot>();
 	/** Set by {@link closeIntercept}. */
 	private interceptClosed = false;
-	private fakePrototypes = new _Map<object, object>();
 
 	constructor(private readonly client: ScramjetClient) {}
 
 	/** Refuse every {@link intercept} from here on. */
 	closeIntercept(): void {
 		this.interceptClosed = true;
-	}
-
-	/**
-	 * An object answering a native table's members as the prototype would,
-	 * chained like the table. Shared by every handler of an interface, and by
-	 * every interface below it.
-	 */
-	private fakePrototype(table: Record<string, PropertyDescriptor>): object {
-		let fake = this.fakePrototypes.get(table);
-		if (fake) return fake;
-		const parent = Object_getPrototypeOf(table);
-		fake = parent ? Object_create(this.fakePrototype(parent)) : {};
-		Object_defineProperties(fake, table);
-		this.fakePrototypes.set(table, fake!);
-		return fake!;
 	}
 
 	/**
@@ -492,6 +474,11 @@ return { apply, construct };
 	private registerSite(slot: Slot, site: SlotSite): void {
 		let keys = this.slots.get(site.owner);
 		if (!keys) {
+			// before the first change to it, for `super`, which a global's
+			// interceptors don't have
+			if (site.owner !== this.client.global) {
+				this.client.saved.copyOf(site.owner);
+			}
 			keys = new _Map<string | symbol, Slot>();
 			this.slots.set(site.owner, keys);
 		}
@@ -934,37 +921,13 @@ return { apply, construct };
 		const staticDescs: Record<string | symbol, PropertyDescriptor> =
 			Object_getOwnPropertyDescriptors(handler);
 
-		// create a fake parent prototype for the handler, so that `super.method()` calls resolve to the native store versions
-		Object_setPrototypeOf(
-			handler.prototype,
-			this.fakePrototype(client.natives(classname)!)
-		);
-
-		// a static `super.x()` must reach the native, not whatever is installed
-		// on the live constructor now: a layer put on a static before this
-		// (an embedder's, before hook) is the slot's own callable, and calling
-		// that from the slot's base would come straight back in
-		if (isglobal) {
-			// the global's statics are its own members, which its native table
-			// already holds as they were before anything was installed - and
-			// copying a thousand of them for each declaration is most of what
-			// setting up a realm costs
+		// `super.x` in a member, or in a static one, reaches the browser's own
+		if (!isglobal) {
 			Object_setPrototypeOf(
-				handler,
-				this.fakePrototype(client.natives("window")!)
+				handler.prototype,
+				client.saved.copyOf(baseclass.prototype)
 			);
-		} else {
-			const fakeStatics = {};
-			const statics = Object_getOwnPropertyDescriptors(baseclass);
-			const staticSlots = this.slots.get(baseclass);
-			if (staticSlots) {
-				for (const key of Reflect_ownKeys(statics)) {
-					const slot = staticSlots.get(key);
-					if (slot) statics[key as any] = slot.native;
-				}
-			}
-			Object_defineProperties(fakeStatics, statics);
-			Object_setPrototypeOf(handler, fakeStatics);
+			Object_setPrototypeOf(handler, client.saved.copyOf(baseclass));
 		}
 
 		/**
