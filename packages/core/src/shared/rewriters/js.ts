@@ -9,7 +9,6 @@ import {
 	Performance_now,
 } from "../snapshot";
 import type { ScramjetClient } from "@client/index";
-import { registerRewrites } from "@client/shared/sourcemaps";
 
 // eslint-disable-next-line scramjet-core/no-globals
 Error.stackTraceLimit = 50;
@@ -143,7 +142,7 @@ export function rewriteJs(
 		);
 
 		if (client && context.config.strategies.functionSource === "scramtags") {
-			registerRewrites(client, res.map, res.tag);
+			client.box.registerSourceMap(client, res.map, res.tag);
 		}
 
 		if (context.config.debug.logRewrites) {

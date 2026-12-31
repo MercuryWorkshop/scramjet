@@ -131,7 +131,9 @@ export default [
 					out.nativeStoreInterfaces = c.nativeStore.size;
 					out.nativeStoreDescriptors = d;
 				}
-				out.clients = c.box.clients.length;
+				out.clients = [...c.box.clientIds.values()].filter((r: any) =>
+					r.deref()
+				).length;
 				return out;
 			});
 			const measure = async () => {
@@ -174,8 +176,11 @@ export default [
 			r.innerHTML20k_after220frames_ms = Math.round(t1);
 			r.clientsAfter = await frame!.evaluate(
 				() =>
-					(window as any)[Symbol.for("scramjet client global")].box.clients
-						.length
+					[
+						...(window as any)[
+							Symbol.for("scramjet client global")
+						].box.clientIds.values(),
+					].filter((r: any) => r.deref()).length
 			);
 			const ev = await frame!.evaluate(() => {
 				const box: any = (window as any)[Symbol.for("scramjet client global")]

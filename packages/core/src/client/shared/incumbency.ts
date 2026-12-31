@@ -1,6 +1,5 @@
 import { ScramjetClient } from "@client/index";
 import {
-	Array_push,
 	Object_defineProperty,
 	Object_keys,
 	Reflect_apply,
@@ -17,26 +16,6 @@ import {
 	siteCall,
 	siteRead,
 } from "@/shared/incumbency";
-import { nullArray } from "@/shared/htmlparser/safe";
-
-/**
- * What one rewritten script has to be made to look like, and how a frame is
- * traced back to it.
- */
-export type ScriptRealm = {
-	/**
-	 * The realm the script was evaluated in, and the whole point of the
-	 * exercise - `SingletonBox` is shared across the client tree, so a record
-	 * in it says nothing about which realm without the client that put it there.
-	 *
-	 * Sound because `registerrealmfn` is installed per realm, on each realm's
-	 * own global: a script resolving that identifier necessarily reaches its
-	 * own realm's copy, so the client this closure captured is the script's.
-	 */
-	client: ScramjetClient;
-	/** the scramtag the rewriter stamped into this script's functions */
-	tag: string;
-};
 
 /**
  * Only the modes that install anything. `none` records nothing and gets no
@@ -99,8 +78,8 @@ export function incumbentFor(
 	if (mode === "pst") {
 		// rawCallSites and this function, then the member's own frames
 		const caller = rawCallSites(3 + depth)?.[2 + depth];
-		const realm = caller && realmForFrame(client, caller);
-		if (realm) return realm.client;
+		const incumbent = caller && realmForFrame(client, caller);
+		if (incumbent) return incumbent;
 	} else if (mode === "stamp" || mode === "lazystamp") {
 		const incumbent = incumbentClient(client);
 		if (incumbent) return incumbent;
@@ -207,11 +186,12 @@ export default function (client: ScramjetClient, self: Self) {
 		return;
 	}
 
-	// every rewritten script registers itself before it runs
+	// every rewritten script registers itself before it runs. This is installed
+	// on each realm's own global, which is the one a script finds it on, so
+	// `client` is the client of the realm the script was evaluated in
 	Object_defineProperty(self, client.config.globals.registerrealmfn, {
-		value: (scriptId: string, tag: string) => {
-			const realm: ScriptRealm = { client, tag };
-			client.box.scriptrealms[scriptId] = realm;
+		value: (scriptId: string) => {
+			client.box.registerScript(client, scriptId);
 
 			if (mode !== "pst") return;
 
@@ -241,11 +221,12 @@ export default function (client: ScramjetClient, self: Self) {
 			}
 
 			const name = scriptName(self);
-			const pending = (client.box.scriptpending[name] ??= nullArray());
-			Array_push(pending, [self, scriptId]);
+			client.pendingScripts.set(scriptId, self);
 			// a name that keeps registering new scripts is hashed rather than
 			// held
-			if (pending.length > 64) hashPending(client, name);
+			if (client.box.deferScriptHash(client, name, scriptId) > 64) {
+				hashPending(client, name);
+			}
 		},
 		enumerable: false,
 		writable: false,
@@ -264,8 +245,17 @@ function hashPending(client: ScramjetClient, name: string) {
 	if (!pending) return;
 	delete box.scriptpending[name];
 	for (let i = 0; i < pending.length; i++) {
-		const hash = siteCall(pending[i][0], CallSite_getScriptHash);
-		if (hash) box.scripthashes[hash] = pending[i][1];
+		const { clientId, scriptId } = pending[i];
+		// each by its own client, also where several ran one copy: V8 has no hash
+		// for a frame whose document is gone
+		const owner = box.clientIds.get(clientId)?.deref();
+		if (!owner) continue;
+		const hash = siteCall(
+			owner.pendingScripts.get(scriptId),
+			CallSite_getScriptHash
+		);
+		if (hash) box.scripthashes[hash] = scriptId;
+		owner.pendingScripts.delete(scriptId);
 	}
 }
 
@@ -276,7 +266,7 @@ function hashPending(client: ScramjetClient, name: string) {
 export function realmForFrame(
 	client: ScramjetClient,
 	frame: CallSite
-): ScriptRealm | null {
+): ScramjetClient | null {
 	try {
 		const hash = siteRead(frame, CallSite_getScriptHash, "getScriptHash");
 		if (!hash) return null;
@@ -290,7 +280,7 @@ export function realmForFrame(
 			for (const name of names) hashPending(client, name);
 		}
 		const scriptId = client.box.scripthashes[hash];
-		return scriptId ? (client.box.scriptrealms[scriptId] ?? null) : null;
+		return scriptId ? client.box.scriptClient(scriptId) : null;
 	} catch {
 		// Not a usable V8 CallSite.
 		return null;

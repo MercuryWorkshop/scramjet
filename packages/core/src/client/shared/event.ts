@@ -49,19 +49,10 @@ export default function (client: ScramjetClient, self: Self) {
 				source(this: MessageEvent) {
 					if (this.source === null) return null;
 
-					const data = this.data;
-					if (
-						typeof data === "object" &&
-						data !== null &&
-						Object_hasOwn(data, "$scramjet$messagetype")
-					) {
-						const cl = client.box.clientIds.get(data.$scramjet$clientid);
-						// a sender whose client has since gone - its document
-						// navigated away - leaves nothing better than the native
-						if (cl) return cl.global;
-					}
+					const sender = client.box.messageSenders.get(this);
 
-					return this.source;
+					// a control message has no sender here, and keeps the native's
+					return sender ? sender.global : this.source;
 				},
 				/**
 				 * The *sender's* origin, fixed when the message was posted.
