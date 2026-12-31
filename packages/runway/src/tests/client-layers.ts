@@ -204,4 +204,26 @@ export default [
 			assertEqual(ran, 1, "the embedder's layer ran once");
 		`,
 	}),
+	// the same for a member of a prototype
+	basicTest({
+		name: "client-layers-member-proxy-before-hook",
+		scramjetOnly: true,
+		js: `
+			const SJ = Symbol.for("scramjet client global");
+			const parentClient = window[SJ];
+			const f = document.createElement("iframe");
+			f.src = "about:blank#x";
+			document.body.appendChild(f);
+			const w = window[0];
+			assertEqual(SJ in w, false, "the child is not hooked yet");
+			let ran = 0;
+			const c = new parentClient.constructor(w, parentClient.init);
+			c.Proxy("CSSStyleDeclaration.prototype.getPropertyValue", { apply(ctx) { ran++; } });
+			c.hook();
+			let err;
+			try { w.document.body.style.getPropertyValue("color"); } catch (e) { err = String(e); }
+			assertEqual(err, undefined, "getPropertyValue threw");
+			assertEqual(ran, 1, "the embedder's layer ran once");
+		`,
+	}),
 ];

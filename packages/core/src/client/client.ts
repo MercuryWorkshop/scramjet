@@ -21,6 +21,15 @@ import { SingletonBox } from "./singletonbox";
 import { AttributeLayer } from "./attributes";
 import { rewriteJs } from "@rewriters/js";
 import { TextLayer } from "./text";
+import {
+	NATIVE_GLOBALS,
+	NATIVE_INTERFACES,
+	SavedObjects,
+	copyMember,
+	findDescriptor,
+	type NativeInterface,
+	type NativeViews,
+} from "./natives";
 import { Patcher, type Proxy, type Trap } from "./patching";
 import { ScramjetConfig } from "@/types";
 import { Tap } from "@/Tap";
@@ -41,11 +50,8 @@ import {
 	_Map,
 	_Set,
 	Object_create,
-	Object_getOwnPropertyDescriptors,
-	Object_getOwnPropertyNames,
 	Object_getPrototypeOf,
 	Object_setPrototypeOf,
-	Object_assign,
 	Promise_then,
 	String_startsWith,
 	String_split,
@@ -141,13 +147,10 @@ const VIEW_TARGET = Symbol("native view target");
  * yet, and throws for one the interface does not have. A method is handed
  * out bound to the view's object, so it can be taken off and called later.
  */
-function nativeView(
-	prototype: string,
-	descriptors: Record<string | symbol, PropertyDescriptor>
-) {
+function nativeView(prototype: string, saved: object) {
 	const members = Object_create(null);
 	const define = (key: string | symbol): boolean => {
-		const desc = descriptors[key as string];
+		const desc = findDescriptor(saved, key);
 		if (!desc) return false;
 		// only the fields it has: one it lacks would be read off
 		// `Object.prototype`, where a page's getter is called with the
@@ -294,106 +297,51 @@ export class ScramjetClient {
 		lifecycle: Tap.create<LifecycleHooks>(),
 	};
 
-	native = new Proxy(
-		{},
-		{
-			get: (_target: any, prototype: string) => {
-				// Each class closes over this client's fixed native descriptor table.
-				const cached = this.nativeClasses.get(prototype);
-				if (cached) return cached;
-				const descriptors = this.natives(prototype);
-				if (!descriptors) {
-					throw new Error(`No native descriptors found for ${prototype}`);
-				}
-				const nativeClass = nativeView(prototype, descriptors);
-				this.nativeClasses.set(prototype, nativeClass);
-				return nativeClass;
-			},
-		}
-	);
+	native: NativeViews = new Proxy({} as any, {
+		get: (_target, name: string) => {
+			const cached = this.nativeClasses.get(name);
+			if (cached) return cached;
+			const saved = this.savedNatives.get(name);
+			if (!saved) {
+				throw new Error(`No natives saved for ${name}`);
+			}
+			const nativeClass = nativeView(name, saved);
+			this.nativeClasses.set(name, nativeClass);
+			return nativeClass;
+		},
+	});
 	private nativeClasses = new _Map<string, any>();
-	/** the tables {@link natives} has put together, by interface name */
-	nativeStore: Map<string, Record<string, PropertyDescriptor>> = new _Map();
-	private nativeProtos = new _Map<string, object>();
-	private nativeSnapshot = new _Map<
-		object,
-		[Record<string, PropertyDescriptor>, object | null]
-	>();
-	private nativeTables = new _Map<object, Record<string, PropertyDescriptor>>();
+	private savedNatives = new _Map<string, object>();
+	/** What `super` reaches in an interceptor, and `native` for an interface. */
+	saved = new SavedObjects();
 
-	/**
-	 * The tables below chain to a null prototype, and not for tidiness. Each
-	 * chain ends at `Object.prototype`, whose descriptor map carries an enumerable
-	 * `__proto__` entry, and `Object_assign` copies with [[Set]] - so on an
-	 * ordinary object that last step ran `Object.prototype.__proto__`'s
-	 * *setter* and reparented the table to the descriptor object instead of
-	 * storing a key on it. Two things followed: every entry silently lost its
-	 * `__proto__` descriptor, and the table then inherited `get`, `set`,
-	 * `enumerable` and `configurable` from that descriptor object - so a
-	 * `client.native.X(o).get` for an interface with no own `get` answered
-	 * `undefined` where it owes a "No native method" throw. With no prototype
-	 * there is no setter to find and the key is defined outright.
-	 */
-	saveNatives() {
-		// what each prototype holds, and what it inherits from, now - before
-		// the page can change either. The tables are put together from this
-		// when something asks for one, which is a hundred-odd interfaces of
-		// the seven hundred a realm has
-		const capture = (proto: any) => {
-			while (proto && !this.nativeSnapshot.has(proto)) {
-				const parent = Object_getPrototypeOf(proto);
-				this.nativeSnapshot.set(proto, [
-					Object_getOwnPropertyDescriptors(proto),
-					parent,
-				]);
-				proto = parent;
-			}
-		};
-
-		// handle both globals bound to the scope's prototype, and globals bound to the scope itself (e.g. window)
-		this.nativeProtos.set("window", this.global);
-		capture(this.global);
-
-		// from the descriptors, since a getter can have effects: `window.fence`
-		// makes a deprecation report. An interface object is a data property
-		const globals = this.nativeSnapshot.get(this.global)![0];
-		for (const key of Object_getOwnPropertyNames(globals)) {
-			const value = globals[key].value;
-			if (typeof value === "function" && "prototype" in value) {
-				this.nativeProtos.set(key, value.prototype);
-				capture(value.prototype);
+	private saveNatives() {
+		const interfaces: readonly NativeInterface[] = NATIVE_INTERFACES;
+		for (const name of interfaces) {
+			// from the descriptor, since reading a global can have effects:
+			// `window.fence` makes a deprecation report
+			const prototype = Object_getOwnPropertyDescriptor(this.global, name)
+				?.value?.prototype;
+			// not every realm has every interface
+			if (prototype) {
+				this.savedNatives.set(name, this.saved.copyOf(prototype));
 			}
 		}
+
+		const global = Object_create(null);
+		const members: readonly string[] = NATIVE_GLOBALS;
+		for (const name of members) {
+			copyMember(this.global, name, global);
+		}
+		this.savedNatives.set("window", global);
 	}
 
 	/**
-	 * The native descriptors of interface `name` (or "window", the global's),
-	 * own and inherited, as {@link saveNatives} found them.
+	 * Interface `name`'s prototype as the browser made it, for taking a method
+	 * off. To call one on an object there is `native`.
 	 */
-	natives(name: string): Record<string, PropertyDescriptor> | undefined {
-		let table = this.nativeStore.get(name);
-		if (table) return table;
-		const proto = this.nativeProtos.get(name);
-		if (!proto) return undefined;
-		table = this.nativeTable(proto);
-		this.nativeStore.set(name, table);
-		return table;
-	}
-
-	// one table per prototype, holding its own descriptors and inheriting its
-	// parent's, so a prototype shared by many interfaces (Node, Element,
-	// HTMLElement, ...) is copied once rather than once per interface below it
-	private nativeTable(proto: object): Record<string, PropertyDescriptor> {
-		let table = this.nativeTables.get(proto);
-		if (table) return table;
-		// read by index: destructuring would ask the page's array iterator
-		const entry = this.nativeSnapshot.get(proto)!;
-		const descriptors = entry[0];
-		const parent = entry[1];
-		table = Object_create(parent ? this.nativeTable(parent) : null);
-		Object_assign(table, descriptors);
-		this.nativeTables.set(proto, table!);
-		return table!;
+	natives(name: NativeInterface): any {
+		return this.savedNatives.get(name);
 	}
 
 	constructor(
@@ -625,11 +573,7 @@ export class ScramjetClient {
 	dispatchEvent(target: EventTarget, event: Event): boolean {
 		this.box.trustedEvents.add(event);
 
-		return Reflect_apply(
-			this.natives("EventTarget").dispatchEvent.value,
-			target,
-			[event]
-		);
+		return new this.native.EventTarget(target).dispatchEvent(event);
 	}
 
 	get url(): _URL {
@@ -1036,9 +980,10 @@ export class ScramjetClient {
 		relevantObject: any,
 		callback: () => Promise<T>
 	): Promise<T> {
-		const RelevantPromise = this.relevantClient(relevantObject).natives(
-			"window"
-		)!.Promise.value as PromiseConstructor;
+		const client = this.relevantClient(relevantObject);
+		const RelevantPromise: PromiseConstructor = new client.native.window(
+			client.global
+		).Promise;
 
 		return new RelevantPromise<T>((resolve, reject) => {
 			Promise_then(callback(), resolve, reject);

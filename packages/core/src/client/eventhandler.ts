@@ -106,11 +106,7 @@ export class EventHandlerSlot {
 		// and the page may have replaced `Event.prototype.preventDefault`
 		if (returnValue === false) {
 			const real = this.client.box.standIns.get(event) ?? event;
-			Reflect_apply(
-				this.client.natives("Event").preventDefault.value,
-				real,
-				[]
-			);
+			new this.client.native.Event(real).preventDefault();
 		}
 	}
 
@@ -126,8 +122,8 @@ export class EventHandlerSlot {
 		const natives = this.client.natives("EventTarget");
 
 		return {
-			add: natives.addEventListener.value,
-			remove: natives.removeEventListener.value,
+			add: natives.addEventListener,
+			remove: natives.removeEventListener,
 		};
 	}
 }
