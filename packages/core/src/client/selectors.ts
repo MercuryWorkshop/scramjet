@@ -10,49 +10,22 @@
  * https://drafts.csswg.org/selectors/#attribute-selectors
  */
 
-import { isInternalAttribute, mirrorAttributeName } from "@client/attributes";
 import {
-	Array_indexOf,
+	isInternalAttribute,
+	mayBeMirrored,
+	mirrorAttributeName,
+} from "@client/attributes";
+import {
 	Number_parseInt,
 	String_charCodeAt,
 	String_fromCodePoint,
-	String_startsWith,
+	String_indexOf,
 	String_substring,
 	String_toLowerCase,
 } from "@/shared/snapshot";
 
 /** A simple selector that matches no element, valid anywhere `[attr]` is. */
 const NEVER = ":not(*)";
-
-// The null-namespace attribute names in htmlRules whose live value can differ
-// from the page-visible one. The `on*` names use the event-handler rule.
-const MIRRORED_NAMES = [
-	"src",
-	"href",
-	"data",
-	"action",
-	"formaction",
-	"poster",
-	"sandbox",
-	"allow",
-	"integrity",
-	"nonce",
-	"csp",
-	"credentialless",
-	"srcset",
-	"imagesrcset",
-	"srcdoc",
-	"style",
-	"target",
-	"formtarget",
-	"content",
-];
-
-function canHaveMirror(name: string): boolean {
-	return (
-		Array_indexOf(MIRRORED_NAMES, name) !== -1 || String_startsWith(name, "on")
-	);
-}
 
 function isHex(c: number): boolean {
 	return (
@@ -207,7 +180,9 @@ export function rewriteAttributeSelectors(selector: string): string | null {
 			changed = true;
 		} else if (!attribute.namespaced) {
 			const name = String_toLowerCase(attribute.name);
-			if (canHaveMirror(name)) {
+			// `[xlink\:href]` doesn't find a namespaced attribute, and its mirror,
+			// which has no namespace, would be found
+			if (String_indexOf(name, ":") === -1 && mayBeMirrored(name)) {
 				const mirrorName = mirrorAttributeName(name);
 				const original = String_substring(selector, i, stop);
 				const mirror =

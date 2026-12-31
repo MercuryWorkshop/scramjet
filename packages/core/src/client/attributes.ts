@@ -194,7 +194,7 @@ let mirrorable: Record<string, true> | undefined;
  * `setAttributeNS` - under another prefix. Every other read skips looking
  * for one.
  */
-function mayBeMirrored(qualifiedName: string): boolean {
+export function mayBeMirrored(qualifiedName: string): boolean {
 	if (!mirrorable) {
 		const names: Record<string, true> = Object_create(null);
 		for (const rule of htmlRules) {
