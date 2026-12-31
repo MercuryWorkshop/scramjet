@@ -27,6 +27,8 @@ export default function (client: ScramjetClient) {
 		return json;
 	};
 
+	const isResourceTiming = client.brand("PerformanceResourceTiming");
+
 	/**
 	 * Scramjet's own script files are hidden from resource timing.
 	 *
@@ -35,9 +37,7 @@ export default function (client: ScramjetClient) {
 	 * own mark - the name matched a masked filename and the entry vanished.
 	 */
 	const isMasked = (entry: PerformanceEntry): boolean => {
-		if (!client.box.instanceof(entry, "PerformanceResourceTiming")) {
-			return false;
-		}
+		if (!isResourceTiming?.(entry)) return false;
 
 		const name = visibleName(nativeName(entry));
 		const masked = client.config.maskedfiles;

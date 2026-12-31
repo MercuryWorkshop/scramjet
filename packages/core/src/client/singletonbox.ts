@@ -5,17 +5,22 @@ import { ScriptRealm } from "./shared/incumbency";
 import type { CallSite } from "@/shared/incumbency";
 import type { NullArray } from "@/shared/htmlparser/safe";
 import {
-	Object_getOwnPropertyNames,
 	Object_getOwnPropertyDescriptor,
 	_WeakMap,
 	_Map,
+	_Set,
 	_WeakSet,
+	Array_includes,
 	Object_create,
 	Function_hasInstance,
 } from "@/shared/snapshot";
 import { FakeWebSocketState } from "./shared/requests/WebSocket";
 import { FakeWebSocketStreamState } from "./shared/requests/WebSocketStream";
 import type { CspState } from "./csp";
+import type { AnyFunction } from "@/types";
+
+/** Whether a value is an instance of an interface, from any realm. */
+export type BrandCheck = (value: unknown) => boolean;
 
 export class SingletonBox {
 	clients: ScramjetClient[] = [];
@@ -210,7 +215,14 @@ export class SingletonBox {
 	socketstreammap: _WeakMap<WebSocketStream, FakeWebSocketStreamState> =
 		new _WeakMap();
 
-	ctors: Record<string, ((...args: any[]) => any)[]> = Object_create(null);
+	/** The constructors {@link brand} checks against, one for each realm. */
+	private brands: _Map<string, AnyFunction[]> = new _Map();
+	/**
+	 * The interfaces without an `on…` handler that `shared/event.ts` wraps.
+	 * Looking makes the browser build the interface, and it has seven hundred,
+	 * so later realms skip these.
+	 */
+	withoutHandlers: _Set<string> = new _Set();
 
 	sourcemaps: SourceMaps = {};
 
@@ -282,35 +294,62 @@ export class SingletonBox {
 		this.objectPrototypes.set(global.Object.prototype, client);
 		client.id = `client-${this.nextClientId++}`;
 		this.clientIds.set(client.id, client);
+	}
 
-		const names = Object_getOwnPropertyNames(global);
-		for (const prop of names) {
-			const desc = Object_getOwnPropertyDescriptor(global, prop);
-			if (desc && typeof desc.value === "function") {
-				let ctors = this.ctors[prop];
-				if (!ctors) {
-					ctors = [];
-					this.ctors[prop] = ctors;
-				}
-				ctors[ctors.length] = desc.value;
+	/** See {@link ScramjetClient.brand}. */
+	brand(client: ScramjetClient, name: string): BrandCheck | undefined {
+		const ctor = this.constructorOf(client, name);
+		if (!ctor) return undefined;
+
+		const ctors = this.brands.get(name) ?? [];
+		if (!Array_includes(ctors, ctor)) ctors[ctors.length] = ctor;
+		this.brands.set(name, ctors);
+
+		return (value) => isInstanceOfAny(value, ctors);
+	}
+
+	/**
+	 * Whether `value` is an instance of interface `name`, from any realm. For
+	 * embedders, at any time: a name nobody asked {@link brand} for is looked up
+	 * in the realms as they are now, where a page may have replaced it.
+	 */
+	instanceof(value: unknown, name: string): boolean {
+		const ctors = this.brands.get(name);
+		if (ctors) return isInstanceOfAny(value, ctors);
+
+		for (const client of this.clients) {
+			try {
+				const ctor = this.constructorOf(client, name);
+				if (ctor && Function_hasInstance(ctor, value)) return true;
+			} catch {
+				// its frame shows a page of another origin by now
 			}
 		}
-	}
 
-	instanceof(obj: any, name: string): boolean {
-		const ctors = this.ctors[name];
-		if (!ctors) {
-			dbg.error(`No constructors for ${name} found`);
-			return false;
-		}
-		// not `instanceof`, which would run a page-defined
-		// `Symbol.hasInstance` - and callers use the answer to decide whether a
-		// value gets rewritten
-		// this is the brand check every interceptor gates on, the hottest path
-		// in the client
-		for (const ctor of ctors) {
-			if (Function_hasInstance(ctor, obj)) return true;
-		}
 		return false;
 	}
+
+	/** The native constructor `name` of the client's realm, if it has one. */
+	private constructorOf(
+		client: ScramjetClient,
+		name: string
+	): AnyFunction | undefined {
+		const ctor = Object_getOwnPropertyDescriptor(client.global, name)?.value;
+		if (typeof ctor !== "function") return undefined;
+
+		return this.unproxy.get(ctor) ?? ctor;
+	}
+}
+
+function isInstanceOfAny(value: unknown, ctors: AnyFunction[]): boolean {
+	// not `instanceof`, which would run a page-defined
+	// `Symbol.hasInstance` - and callers use the answer to decide whether a
+	// value gets rewritten
+	// this is the brand check every interceptor gates on, the hottest path
+	// in the client
+	for (const ctor of ctors) {
+		if (Function_hasInstance(ctor, value)) return true;
+	}
+
+	return false;
 }

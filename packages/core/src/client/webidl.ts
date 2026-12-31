@@ -58,6 +58,7 @@ import {
 	Array_includes,
 } from "@/shared/snapshot";
 import type { AnyFunction } from "@/types";
+import type { BrandCheck } from "./singletonbox";
 
 // ---------------------------------------------------------------------------
 // the actual name -> type table
@@ -880,11 +881,13 @@ export function Type<const S extends string>(
  */
 export type IDLValidator = (args: unknown[]) => boolean;
 
-/** Just the slice of `SingletonBox` needed to brand-check interface arguments. */
+/** Just the slice of `ScramjetClient` needed to brand-check interface arguments. */
 export type IDLBrandChecker = {
-	ctors: Record<string, unknown>;
-	instanceof(value: unknown, name: string): boolean;
+	brand(name: string): BrandCheck | undefined;
 };
+
+/** For types without interfaces in them. */
+const NO_BRANDS: IDLBrandChecker = { brand: () => undefined };
 
 /** Converts one argument, or calls `idlReject`. */
 type IDLCoerce = (value: unknown) => unknown;
@@ -970,7 +973,7 @@ const idlPassthrough: IDLCoerce = (value) => value;
  * closes over a prebuilt array of coercers, but building it parses IDL.
  *
  * ```ts
- * const validate = compileIDLValidator(client.box, [
+ * const validate = compileIDLValidator(client, [
  *   "ByteString",
  *   "USVString",
  *   "optional boolean async = true",
@@ -979,7 +982,7 @@ const idlPassthrough: IDLCoerce = (value) => value;
  * ```
  */
 export function compileIDLValidator(
-	box: IDLBrandChecker,
+	client: IDLBrandChecker,
 	idl: readonly string[]
 ): IDLValidator {
 	const params: IDLParameter[] = [];
@@ -988,7 +991,7 @@ export function compileIDLValidator(
 	let required = 0;
 
 	for (let i = 0; i < idl.length; i++) {
-		const param = parseIDLArgument(box, idl[i]);
+		const param = parseIDLArgument(client, idl[i]);
 		params[i] = param;
 		if (!param.optional && !param.variadic) required = i + 1;
 	}
@@ -1055,7 +1058,7 @@ export function compileIDLValidator(
  * is the attribute's own `@Type`.
  */
 export function memberValidator(
-	box: IDLBrandChecker,
+	client: IDLBrandChecker,
 	fn: AnyFunction | undefined,
 	setter?: boolean
 ): IDLValidator | undefined {
@@ -1066,12 +1069,12 @@ export function memberValidator(
 
 	if (setter) {
 		return signature.type
-			? compileIDLValidator(box, [signature.type])
+			? compileIDLValidator(client, [signature.type])
 			: undefined;
 	}
 
 	return signature.arguments
-		? compileIDLValidator(box, signature.arguments)
+		? compileIDLValidator(client, signature.arguments)
 		: undefined;
 }
 
@@ -1133,8 +1136,7 @@ function hasIDLExtendedAttribute(s: string, name: string): boolean {
 /**
  * Interfaces a union member may name that an engine is allowed not to have.
  *
- * `box.ctors` is built from every function-valued global, so a name missing
- * from it is a name this realm does not have. But a name can also be missing
+ * A name without a brand is one this realm does not have. But that can also be
  * because it is a dictionary or an enum - which have no interface object, and
  * whose disambiguation needs type information the declaration does not carry -
  * and dropping one of *those* would send an object down the string member and
@@ -1196,9 +1198,9 @@ function splitIDLUnionMembers(s: string): string[] {
  *
  * Anything more complicated than one string member falls back to passthrough.
  */
-function compileIDLUnion(box: IDLBrandChecker, inner: string): IDLCoerce {
+function compileIDLUnion(client: IDLBrandChecker, inner: string): IDLCoerce {
 	const members = splitIDLUnionMembers(inner);
-	const interfaces: string[] = [];
+	const interfaces: BrandCheck[] = [];
 	let fallback: IDLCoerce | undefined;
 	let sequence: IDLCoerce | undefined;
 	let record: IDLCoerce | undefined;
@@ -1210,23 +1212,24 @@ function compileIDLUnion(box: IDLBrandChecker, inner: string): IDLCoerce {
 		// https://webidl.spec.whatwg.org/#es-union - an object with an
 		// @@iterator takes the sequence member, any other object the record
 		if (name.startsWith("sequence<") && name.endsWith(">") && !sequence) {
-			sequence = compileIDLType(box, name.slice(9, -1));
+			sequence = compileIDLType(client, name.slice(9, -1));
 			continue;
 		}
 		if (name.startsWith("record<") && name.endsWith(">") && !record) {
-			record = compileIDLType(box, name);
+			record = compileIDLType(client, name);
 			continue;
 		}
 
 		if (Array_includes(IDL_STRING_TYPES, name)) {
 			// two string members can't be told apart, so give up
 			if (fallback) return idlPassthrough;
-			fallback = compileIDLType(box, raw);
+			fallback = compileIDLType(client, raw);
 			continue;
 		}
 
-		if (box.ctors[name]) {
-			interfaces[interfaces.length] = name;
+		const isInstance = client.brand(name);
+		if (isInstance) {
+			interfaces[interfaces.length] = isInstance;
 			continue;
 		}
 
@@ -1249,8 +1252,8 @@ function compileIDLUnion(box: IDLBrandChecker, inner: string): IDLCoerce {
 
 		return (value) => {
 			if (idlIsObject(value)) {
-				for (const iface of interfaces) {
-					if (box.instanceof(value, iface)) return value;
+				for (const isInstance of interfaces) {
+					if (isInstance(value)) return value;
 				}
 				if (item) {
 					const method = (value as any)[Symbol_iterator];
@@ -1271,8 +1274,8 @@ function compileIDLUnion(box: IDLBrandChecker, inner: string): IDLCoerce {
 	const stringify = fallback;
 
 	return (value) => {
-		for (const iface of interfaces) {
-			if (box.instanceof(value, iface)) return value;
+		for (const isInstance of interfaces) {
+			if (isInstance(value)) return value;
 		}
 
 		return stringify(value);
@@ -1300,7 +1303,7 @@ function stripIDLArgumentName(s: string): string {
 }
 
 function parseIDLArgument(
-	box: IDLBrandChecker,
+	client: IDLBrandChecker,
 	declaration: string
 ): IDLParameter {
 	const raw = declaration.trim();
@@ -1341,12 +1344,12 @@ function parseIDLArgument(
 	return {
 		optional,
 		variadic,
-		coerce: compileIDLType(box, s, nullToEmpty, enforceRange, clamp),
+		coerce: compileIDLType(client, s, nullToEmpty, enforceRange, clamp),
 	};
 }
 
 function compileIDLType(
-	box: IDLBrandChecker,
+	client: IDLBrandChecker,
 	idl: string,
 	inheritedNullToEmpty?: boolean,
 	enforceRange?: boolean,
@@ -1365,7 +1368,7 @@ function compileIDLType(
 
 	if (s.endsWith("?")) {
 		const inner = compileIDLType(
-			box,
+			client,
 			s.slice(0, -1),
 			nullToEmpty,
 			enforceRange,
@@ -1377,7 +1380,7 @@ function compileIDLType(
 	}
 
 	if (s[0] === "(" && s.endsWith(")")) {
-		return compileIDLUnion(box, s.slice(1, -1));
+		return compileIDLUnion(client, s.slice(1, -1));
 	}
 
 	// Promise<T> conversion is just "resolve it", which the native does anyway
@@ -1393,7 +1396,7 @@ function compileIDLType(
 			name === "FrozenArray" ||
 			name === "ObservableArray"
 		) {
-			const item = compileIDLType(box, parameters);
+			const item = compileIDLType(client, parameters);
 
 			return (value) => coerceIDLSequence(value, item);
 		}
@@ -1402,8 +1405,8 @@ function compileIDLType(
 			// the key is always a string type, so the first comma is the split
 			const comma = parameters.indexOf(",");
 			if (comma !== -1) {
-				const key = compileIDLType(box, parameters.slice(0, comma));
-				const item = compileIDLType(box, parameters.slice(comma + 1));
+				const key = compileIDLType(client, parameters.slice(0, comma));
+				const item = compileIDLType(client, parameters.slice(comma + 1));
 
 				return (value) => coerceIDLRecord(value, key, item);
 			}
@@ -1440,8 +1443,9 @@ function compileIDLType(
 	}
 
 	// an interface type is a brand check, not a conversion, so no page code runs
-	if (box.ctors[s]) {
-		return (value) => (box.instanceof(value, s) ? value : idlReject());
+	const isInstance = client.brand(s);
+	if (isInstance) {
+		return (value) => (isInstance(value) ? value : idlReject());
 	}
 
 	// a dictionary, enum, callback, typedef or something we don't model. the
@@ -1965,10 +1969,9 @@ export function dictionaryReader<
 	members: M,
 	inherited?: P
 ): (value: unknown) => IDLDictionaryOf<P & M> {
-	return compileDictionaryReader(name, members, inherited ?? {}, {
-		ctors: {},
-		instanceof: () => false,
-	}) as (value: unknown) => IDLDictionaryOf<P & M>;
+	return compileDictionaryReader(name, members, inherited ?? {}, NO_BRANDS) as (
+		value: unknown
+	) => IDLDictionaryOf<P & M>;
 }
 
 /**
@@ -1982,8 +1985,8 @@ export type IDLMember = string | ((value: unknown) => unknown);
 /**
  * {@link dictionaryReader} for a dictionary that is handed on to the native
  * once converted, rather than consumed here: its members may be interfaces,
- * brand-checked through `box`, or conversions of their own. Untyped, since a
- * member's type is only known at run time.
+ * brand-checked through `client`, or conversions of their own. Untyped, since
+ * a member's type is only known at run time.
  *
  * What it returns has no prototype, and only the members that were present,
  * so a native converting it again finds nothing of the page's - not even on
@@ -1992,16 +1995,16 @@ export type IDLMember = string | ((value: unknown) => unknown);
 export function dictionaryReaderOf(
 	name: string,
 	members: Record<string, IDLMember>,
-	box: IDLBrandChecker
+	client: IDLBrandChecker
 ): (value: unknown) => Record<string, unknown> {
-	return compileDictionaryReader(name, members, {}, box);
+	return compileDictionaryReader(name, members, {}, client);
 }
 
 function compileDictionaryReader(
 	name: string,
 	members: Record<string, IDLMember>,
 	inherited: Record<string, IDLMember>,
-	box: IDLBrandChecker
+	client: IDLBrandChecker
 ): (value: unknown) => Record<string, unknown> {
 	const keys = sortedIDLMemberNames(inherited);
 	const own = sortedIDLMemberNames(members);
@@ -2054,7 +2057,7 @@ function compileDictionaryReader(
 				? (value) => (value === null ? null : idlEnum(value, values, bare))
 				: (value) => idlEnum(value, values, bare);
 		} else {
-			const compile = compileIDLType(box, type);
+			const compile = compileIDLType(client, type);
 			// the shared coercers signal a rejection by throwing a sentinel,
 			// which is right for an argument list that can fall through to the
 			// native and wrong here, where there is nothing to fall through to
@@ -2110,7 +2113,7 @@ export function idlConverter(
 	type: string,
 	message: string
 ): (value: unknown) => unknown {
-	const compile = compileIDLType({ ctors: {}, instanceof: () => false }, type);
+	const compile = compileIDLType(NO_BRANDS, type);
 
 	return (value) => {
 		try {

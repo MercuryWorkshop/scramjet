@@ -308,7 +308,7 @@ export default function (client: ScramjetClient, self: Self) {
 			storageArea: areaOf,
 			url: "USVString",
 		},
-		client.box
+		client
 	);
 
 	// an event holds the real area, and the page only ever sees its wrapper
