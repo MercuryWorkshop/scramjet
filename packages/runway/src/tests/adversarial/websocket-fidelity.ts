@@ -1049,4 +1049,60 @@ export default [
 		`,
 		async start() {},
 	}),
+
+	// send() takes the bytes as they are and leaves the page its buffer, so a
+	// page can fill the same one again for every message
+	serverTest({
+		name: "wsfidelity-send-reused-buffer",
+		autoPass: false,
+		js: `
+			const socket = new WebSocket("ws://localhost:" + location.port);
+			socket.binaryType = "arraybuffer";
+			const got = [];
+			socket.onmessage = (e) => {
+				got.push([...new Uint8Array(e.data)].join());
+				if (got.length < 6) return;
+				assertDeepEqual(got, ["0,1,2", "1,1,2", "2,1,2", "3,1,2", "4,1,2", "5,1,2"], "every message arrives");
+				pass();
+			};
+			socket.onopen = () => {
+				const bytes = new Uint8Array([0, 1, 2]);
+				for (let i = 0; i < 6; i++) {
+					bytes[0] = i;
+					socket.send(bytes.buffer);
+					assertEqual(bytes.buffer.byteLength, 3, "the page keeps its buffer");
+				}
+			};
+			socket.onerror = () => fail("socket errored");
+		`,
+		async start(server) {
+			echo(server);
+		},
+	}),
+
+	// the same for a write to a WebSocketStream
+	serverTest({
+		name: "wsfidelity-stream-reused-buffer",
+		autoPass: false,
+		js: `
+			if (typeof WebSocketStream === "undefined") { pass("no WebSocketStream"); return; }
+			const stream = new WebSocketStream("ws://localhost:" + location.port);
+			const { readable, writable } = await stream.opened;
+			const writer = writable.getWriter();
+			const reader = readable.getReader();
+			const bytes = new Uint8Array([0, 1, 2]);
+			for (let i = 0; i < 3; i++) {
+				bytes[0] = i;
+				await writer.write(i === 2 ? bytes.subarray(0, 2) : bytes.buffer);
+				assertEqual(bytes.buffer.byteLength, 3, "the page keeps its buffer");
+				const { value } = await reader.read();
+				assertEqual([...new Uint8Array(value)].join(), ["0,1,2", "1,1,2", "2,1"][i], "message " + i);
+			}
+			stream.close();
+			pass();
+		`,
+		async start(server) {
+			echo(server);
+		},
+	}),
 ];

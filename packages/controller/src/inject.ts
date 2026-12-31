@@ -116,14 +116,8 @@ class RemoteTransport implements ProxyTransport {
 
 		return [
 			(data) => {
-				postMessage(
-					port,
-					{
-						type: "data",
-						data: data,
-					},
-					data instanceof ArrayBuffer ? [data] : []
-				);
+				// copied, not transferred: the buffer is the page's
+				postMessage(port, { type: "data", data });
 			},
 			(code) => {
 				postMessage(port, {
