@@ -15,8 +15,10 @@ for (const mode of ["pst", "lazystamp"] as const) {
 				frame: `window.object = { get value() { parent.postMessage("getter", "*"); return 42; } };`,
 			},
 		});
-		test.incumbencyMode = mode;
-		test.debugTrampolines = debugTrampolines;
+		test.scramjet = {
+			strategies: { incumbency: mode },
+			debug: { debugTrampolines },
+		};
 		tests.push(test);
 	}
 
@@ -41,7 +43,7 @@ for (const mode of ["pst", "lazystamp"] as const) {
 			frame: `window.fire = () => parent.postMessage("inner", "*");`,
 		},
 	});
-	reentrant.incumbencyMode = mode;
+	reentrant.scramjet = { strategies: { incumbency: mode } };
 	tests.push(reentrant);
 
 	const directives = basicTest({
@@ -56,7 +58,7 @@ for (const mode of ["pst", "lazystamp"] as const) {
 			assertEqual(eval("#!/bin/js"), undefined);
 		`,
 	});
-	directives.incumbencyMode = mode;
+	directives.scramjet = { strategies: { incumbency: mode } };
 	tests.push(directives);
 }
 
@@ -68,7 +70,7 @@ const alias = incumbenceTest({
 		frame: `const send = parent.postMessage.bind(parent, "alias", "*"); send();`,
 	},
 });
-alias.incumbencyMode = "pst";
+alias.scramjet = { strategies: { incumbency: "pst" } };
 tests.push(alias);
 
 export default tests;

@@ -1,5 +1,3 @@
-import { flagValue, ScramjetContext } from "@/shared";
-import { IncumbencyMode } from "@/types";
 import {
 	Array_isArray,
 	Error,
@@ -189,18 +187,11 @@ export function siteRead(
 	}
 }
 
+/** Whether an error's stack is what `Error.prepareStackTrace` makes of it. */
+export const prepareStackTraceAvailable: boolean = !!probe;
+
 export const pstAvailable: boolean = (() => {
 	const hash = siteCall(probe, CallSite_getScriptHash);
 
 	return typeof hash === "string" && hash.length > 0;
 })();
-
-/**
- * The configured mode, as configured. Nothing is substituted for anything:
- * which mode an engine can actually do is decided once, where the defaults are
- * built ({@link pstAvailable}), and a `pst` handed to an engine without the
- * two V8-only pieces it needs simply does not attribute anything.
- */
-export function incumbencyMode(context: ScramjetContext): IncumbencyMode {
-	return flagValue("incumbency", context);
-}

@@ -155,7 +155,7 @@ where
 	}
 
 	fn handle_computed_member_expression(&mut self, it: &ComputedMemberExpression<'data>) {
-		if self.flags.disable_computed_wrap { return };
+		if self.flags.unchecked_computed_keys { return };
 		match &it.expression {
 			Expression::NullLiteral(_)
 			| Expression::BigIntLiteral(_)
@@ -470,7 +470,7 @@ where
 	/// and a `;` in front of it would not parse.
 	fn function_body(&mut self, it: &FunctionBody<'data>, expression: bool) {
 		// tag function for use in sourcemaps
-		if self.flags.do_sourcemaps {
+		if self.flags.scramtags {
 			self.jschanges
 				.add(rewrite!(Span::new(it.span.start, it.span.start), SourceTag));
 		}
@@ -812,7 +812,7 @@ where
 	fn visit_try_statement(&mut self, it: &oxc::ast::ast::TryStatement<'data>) {
 		// for debugging we need to know what the error was
 
-		if self.flags.capture_errors
+		if self.flags.intercept_hidden_errors
 			&& let Some(h) = &it.handler
 			&& let Some(name) = &h.param
 			&& let Some(ident) = name.pattern.get_identifier_name()
@@ -995,7 +995,7 @@ where
 		// a class is stringified whole. Any tag in it will do to undo what was
 		// changed, but one with no function in it has none:
 		// `class { x = location }`
-		if self.flags.do_sourcemaps && self.jschanges.untagged_since(mark) {
+		if self.flags.scramtags && self.jschanges.untagged_since(mark) {
 			let start = it.body.span.start + 1;
 			self.jschanges.add(rewrite!(Span::new(start, start), SourceTag));
 		}

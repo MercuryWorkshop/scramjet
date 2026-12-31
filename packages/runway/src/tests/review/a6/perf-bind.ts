@@ -1,16 +1,17 @@
+import type { Strategies } from "@mercuryworkshop/scramjet";
 import { basicTest, type Test } from "../../../testcommon.ts";
 
-const t = (name: string, js: string, mode?: string) => {
+const t = (name: string, js: string, mode?: Strategies["incumbency"]) => {
 	const x = basicTest({
 		name: "rv6-pb-" + name + (mode ? "-" + mode : ""),
 		js,
 	});
-	(x as any).incumbencyMode = mode;
+	x.scramjet = { strategies: { incumbency: mode } };
 	x.timeoutMs = 60000;
 	return x;
 };
 const tests: Test[] = [];
-for (const mode of [undefined, "lazystamp"]) {
+for (const mode of [undefined, "lazystamp"] as const) {
 	tests.push(
 		t(
 			"perf",

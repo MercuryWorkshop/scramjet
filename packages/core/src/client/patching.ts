@@ -351,7 +351,7 @@ export class Patcher {
 	 * member `Intercept` installs. That is the price of the flag.
 	 */
 	private trampoline(member: string): Trampoline {
-		if (!this.client.flagEnabled("debugTrampolines")) return UNLABELLED;
+		if (!this.client.config.debug.debugTrampolines) return UNLABELLED;
 
 		/**
 		 * These are interpolated into `//` comments and a `//# sourceURL`, and
@@ -698,7 +698,7 @@ return { apply, construct };
 		// throw site into this file, which re-points the `filename` a page sees
 		// on the resulting error at scramjet.js. Nor may this swap
 		// `Error.prepareStackTrace` to look at the stack - it is global, and
-		// `shared/error.ts` wants it for `cleanErrors`.
+		// `shared/error.ts` wants it for `stackLeaks`.
 		slot.tramp.apply(handler.apply, handler, [ctx]);
 
 		if (earlyreturn) return returnValue;

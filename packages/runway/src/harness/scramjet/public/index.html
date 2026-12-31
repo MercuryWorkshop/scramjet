@@ -110,8 +110,14 @@
 						);
 					}
 				}
-				scramjetFrame = controller.createFrame(testframe, { plugins });
-				window.__runwayScramjetFrame = scramjetFrame;
+				window.__runwayNewFrame = (scramjet) => {
+					scramjetFrame = controller.createFrame(testframe, {
+						plugins,
+						scramjet,
+					});
+					window.__runwayScramjetFrame = scramjetFrame;
+				};
+				window.__runwayNewFrame();
 
 				statusEl.textContent = "Ready - waiting for test...";
 

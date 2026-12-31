@@ -1,4 +1,4 @@
-import { flagEnabled, ScramjetContext } from "@/shared";
+import { ScramjetContext } from "@/shared";
 import { URLMeta } from "@rewriters/url";
 
 import { getRewriter, JsRewriterOutput } from "@rewriters/wasm";
@@ -6,10 +6,8 @@ import {
 	TextDecoder_decode,
 	Crypto_getRandomValues,
 	_Uint8Array,
-	Object_keys,
 	Performance_now,
 } from "../snapshot";
-import { incumbencyMode } from "@/shared/incumbency";
 import type { ScramjetClient } from "@client/index";
 import { registerRewrites } from "@client/shared/sourcemaps";
 
@@ -48,20 +46,18 @@ function rewriteJsWasm(
 ): RewriterResult {
 	const [rewriter, ret] = getRewriter(context, meta);
 
-	const flagsobj = {};
-	for (const flag of Object_keys(context.config.flags)) {
-		flagsobj[flag] = flagEnabled(flag as any, context);
-	}
-	// the one flag that is not a boolean, and the rewriter wants the mode this
-	// engine can actually do rather than the one that was configured
-	flagsobj["incumbency"] = incumbencyMode(context);
-	flagsobj["inlineSourcemap"] = inlineSourcemap;
+	const { strategies, debug } = context.config;
 	const scriptId = genScriptId();
-	flagsobj["scriptId"] = scriptId;
-	// the module's imports are the document's or worker's requests: its own
-	// origin, not that of a <base> it may have, nor of the module itself
-	flagsobj["initiatorOrigin"] = meta.initiatorOrigin ?? meta.origin.origin;
-	flagsobj["handlerPrelude"] = handlerPrelude;
+	const flags = {
+		...strategies,
+		interceptHiddenErrors: debug.interceptHiddenErrors,
+		inlineSourcemap,
+		scriptId,
+		// the module's imports are the document's or worker's requests: its own
+		// origin, not that of a <base> it may have, nor of the module itself
+		initiatorOrigin: meta.initiatorOrigin ?? meta.origin.origin,
+		handlerPrelude,
+	};
 
 	try {
 		let out: JsRewriterOutput;
@@ -73,7 +69,7 @@ function rewriteJsWasm(
 		if (typeof input === "string") {
 			out = rewriter.rewrite_js(
 				globals,
-				flagsobj,
+				flags,
 				context.interface.codecEncode,
 				input,
 				meta.base.href,
@@ -83,7 +79,7 @@ function rewriteJsWasm(
 		} else {
 			out = rewriter.rewrite_js_bytes(
 				globals,
-				flagsobj,
+				flags,
 				context.interface.codecEncode,
 				input,
 				meta.base.href,
@@ -91,7 +87,7 @@ function rewriteJsWasm(
 				isModule
 			);
 		}
-		if (flagEnabled("rewriterLogs", context)) {
+		if (context.config.debug.logRewrites) {
 			dbg.time(meta, before, `oxc rewrite for "${source || "(unknown)"}"`);
 		}
 
@@ -146,11 +142,11 @@ export function rewriteJs(
 			handlerPrelude
 		);
 
-		if (client && flagEnabled("sourcemaps", context)) {
+		if (client && context.config.strategies.functionSource === "scramtags") {
 			registerRewrites(client, res.map, res.tag);
 		}
 
-		if (flagEnabled("rewriterLogs", context)) {
+		if (context.config.debug.logRewrites) {
 			for (const error of res.errors) {
 				dbg.error("oxc parse error", error);
 			}
@@ -164,7 +160,7 @@ export function rewriteJs(
 			err.message,
 			typeof js !== "string" ? TextDecoder_decode(js) : js
 		);
-		if (flagEnabled("allowInvalidJs", context)) {
+		if (context.config.strategies.invalidScripts === "run") {
 			return js;
 		} else {
 			throw err;

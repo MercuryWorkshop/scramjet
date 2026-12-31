@@ -94,10 +94,10 @@ impl NativeRewriter {
 					script_id: String::from("0"),
 					is_module: cfg.is_module,
 
-					capture_errors: cfg.capture_errors,
-					do_sourcemaps: cfg.do_sourcemaps,
+					intercept_hidden_errors: cfg.intercept_hidden_errors,
+					scramtags: cfg.scramtags,
 					inline_sourcemap: cfg.inline_sourcemap,
-					disable_computed_wrap: cfg.disable_computed_wrap,
+					unchecked_computed_keys: cfg.unchecked_computed_keys,
 					handler_prelude: String::new(),
 
 					incumbency: cfg.incumbency,

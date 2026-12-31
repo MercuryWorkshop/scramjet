@@ -34,7 +34,10 @@ export default [
 				assertConsistent("sources", sources);
 			`,
 		}),
-		{ incumbencyMode: "pst" as const, timeoutMs: 15000 }
+		{
+			scramjet: { strategies: { incumbency: "pst" as const } },
+			timeoutMs: 15000,
+		}
 	),
 	// evaluated strings are remembered: the same one twice, across a base change
 	basicTest({
@@ -132,7 +135,10 @@ export default [
 				assertConsistent("sources", sources);
 			`,
 		}),
-		{ incumbencyMode: "pst" as const, timeoutMs: 15000 }
+		{
+			scramjet: { strategies: { incumbency: "pst" as const } },
+			timeoutMs: 15000,
+		}
 	),
 	// the natives are looked up on first use, after the page could have put a
 	// getter for a descriptor's missing field on Object.prototype

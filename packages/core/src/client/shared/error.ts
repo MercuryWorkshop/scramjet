@@ -11,7 +11,7 @@ import {
 } from "@/shared/snapshot";
 
 export const enabled = (client: ScramjetClient) =>
-	client.flagEnabled("cleanErrors");
+	client.config.strategies.stackLeaks === "pst";
 
 export default function (client: ScramjetClient, _self: Self) {
 	// v8 only. all we need to do is clean the scramjet urls from stack traces

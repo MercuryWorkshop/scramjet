@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { format, isDeepStrictEqual } from "node:util";
 import { chromium } from "playwright";
 import type { Page, Browser, BrowserContext } from "playwright";
+import type { ScramjetOptions } from "@mercuryworkshop/scramjet";
 import v8toIstanbul from "v8-to-istanbul";
 import istanbulCoverage from "istanbul-lib-coverage";
 import {
@@ -518,27 +519,12 @@ async function runTestOnHarness(
 	// document emits on the way out isn't charged to this test.
 	await resetTestFrame(page);
 	await syncRunwayCleartextHarness(page, test);
-	await page.evaluate(
-		({ mode, debugTrampolines }) => {
-			const harness = window as any;
-			const config = harness.__runwayController?.scramjetConfig;
-			if (!config) return;
-			if (!harness.__runwayIncumbencyDefaults) {
-				harness.__runwayIncumbencyDefaults = {
-					mode: config.flags.incumbency,
-					debugTrampolines: config.flags.debugTrampolines,
-				};
-			}
-			const defaults = harness.__runwayIncumbencyDefaults;
-			config.flags.incumbency = mode ?? defaults.mode;
-			config.flags.debugTrampolines =
-				debugTrampolines ?? defaults.debugTrampolines;
-		},
-		{
-			mode: test.incumbencyMode,
-			debugTrampolines: test.debugTrampolines,
-		}
-	);
+	const newFrame = (scramjet: ScramjetOptions) =>
+		page.evaluate(
+			(scramjet) => (window as any).__runwayNewFrame?.(scramjet),
+			scramjet
+		);
+	if (test.scramjet) await newFrame(test.scramjet);
 
 	try {
 		const warmProxiedUrl = async (url: string) => {
@@ -733,15 +719,7 @@ async function runTestOnHarness(
 
 		return result;
 	} finally {
-		if (!page.isClosed())
-			await page.evaluate(() => {
-				const harness = window as any;
-				const config = harness.__runwayController?.scramjetConfig;
-				const defaults = harness.__runwayIncumbencyDefaults;
-				if (!config || !defaults) return;
-				config.flags.incumbency = defaults.mode;
-				config.flags.debugTrampolines = defaults.debugTrampolines;
-			});
+		if (test.scramjet && !page.isClosed()) await newFrame({});
 	}
 }
 

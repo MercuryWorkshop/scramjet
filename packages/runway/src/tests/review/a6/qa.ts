@@ -461,17 +461,6 @@ tests.push(
 );
 
 {
-	const fe = basicTest({
-		name: "rv6-qa-flageditor-boolean-incumbency",
-		js: `
-		throw new Error("RESULT scriptSees location=" + location.href + " wrapped=" + !location.href.includes("/~/"));
-	`,
-	});
-	(fe as any).incumbencyMode = false;
-	fe.scramjetOnly = true;
-	tests.push(fe);
-}
-{
 	const mo = basicTest({
 		name: "rv6-qa-mutationobserver-script",
 		js: `

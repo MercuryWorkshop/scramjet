@@ -1,5 +1,12 @@
 import { createStore } from "dreamland/core";
-import { defaultConfig, defaultConfigDev } from "@mercuryworkshop/scramjet";
+import {
+	defaultConfig,
+	devOptions,
+	settleConfig,
+	type DebugSwitches,
+	type ScramjetOptions,
+	type Strategies,
+} from "@mercuryworkshop/scramjet";
 
 export type AvailableTransports = "libcurl" | "epoxy";
 
@@ -15,9 +22,47 @@ const DEFAULT_TRANSPORT: AvailableTransports = "libcurl";
 const DEFAULT_HOME_URL = "https://google.com";
 const DEFAULT_MAX_REQUESTS = 200;
 
-export const defaultScramjetConfig = import.meta.env.DEV
-	? defaultConfigDev
-	: defaultConfig;
+export const prodPreset: Strategies & DebugSwitches = {
+	...defaultConfig.strategies,
+	...defaultConfig.debug,
+};
+export const devPreset = {
+	...prodPreset,
+	...devOptions.strategies,
+	...devOptions.debug,
+} as typeof prodPreset;
+export const defaultPreset = import.meta.env.DEV ? devPreset : prodPreset;
+
+export const optionStore = createStore(
+	{ ...defaultPreset },
+	{
+		ident: "scramjet-options",
+		backing: "localstorage",
+		autosave: "auto",
+	}
+);
+
+export function chosenOptions(): ScramjetOptions {
+	const pick = (group: object) =>
+		Object.fromEntries(
+			Object.keys(group).map((name) => [
+				name,
+				optionStore[name as keyof typeof prodPreset],
+			])
+		);
+
+	return {
+		strategies: pick(defaultConfig.strategies),
+		debug: pick(defaultConfig.debug),
+	};
+}
+
+try {
+	settleConfig(chosenOptions(), defaultConfig);
+} catch {
+	// stored by another build, or for a browser that could do more
+	Object.assign(optionStore, defaultPreset);
+}
 
 export const demoSettingsStore = createStore(
 	{

@@ -12,81 +12,128 @@ export interface ScramjetVersionInfo {
 }
 
 /**
- * Scramjet Feature Flags, configured at build time
+ * What scramjet does where there's more than one way to do it. Each trades
+ * speed, correctness and security in its own way.
  */
-/**
- * How a stack frame is traced back to the script that owns it, which is what
- * lets an incumbent settings object be identified.
- *
- * - `pst`   `Error.prepareStackTrace` plus `CallSite.getScriptHash`, both V8
- *           only. Costs nothing observable: the hash is already on every
- *           frame, eval'd ones included, and is not part of what a page reads.
- * - `stamp` Every call in a rewritten script goes through `callfn`, which
- *           records the calling script's realm for the length of the call.
- *           Reads no stack and shows the page nothing, at the cost of a call
- *           through a function for every call the page makes.
- * - `lazystamp`
- *           `stamp`, narrowed at rewrite time to the calls that look like they
- *           need attributing. Cheap enough to be what the default flags pick
- *           off V8, where `pst` has nothing to read. Misses a call reached
- *           through a reference the rewriter could not recognise, such as a
- *           bound one.
- * - `none`  No attribution.
- *
- * Nothing substitutes one mode for another at use time: the default flags
- * choose one the engine can do, and a mode set by hand is used as given.
- */
-export type IncumbencyMode = "pst" | "stamp" | "lazystamp" | "none";
-
-export type ScramjetFlags = {
-	disableComputedWrap: boolean;
-	rewriterLogs: boolean;
-	captureErrors: boolean;
-	cleanErrors: boolean;
-	sourcemaps: boolean;
-	allowInvalidJs: boolean;
-	debugTrampolines: boolean;
-	debugSourceURL: boolean;
-	antiAntiDebugger: boolean;
-	incumbency: IncumbencyMode;
+export type Strategies = {
+	/**
+	 * How scramjet finds out which window's script called `postMessage`, for the
+	 * message's `origin` and `source`. A wrong answer is a security problem for
+	 * sites that check `origin`.
+	 *
+	 * - `"pst"` reads the call stack when a message is posted, and no other call
+	 *   gets slower. V8 only.
+	 * - `"lazystamp"` puts calls written as `postMessage` through a function that
+	 *   notes the caller. A call by another name (`const p = postMessage; p(…)`)
+	 *   gets the window that was noted last, which can be the wrong one.
+	 * - `"stamp"` does so for every call in the page's scripts. It misses fewer,
+	 *   but scripts get 1.5 to 3 times as large, and a call takes 1 to 40 ns
+	 *   longer: a page with a lot of script starts about 15% later.
+	 * - `"none"` doesn't find out, and goes by the message: right if it is an
+	 *   object made by the caller, otherwise it's the window that receives it.
+	 */
+	incumbency: "pst" | "lazystamp" | "stamp" | "none";
+	/**
+	 * What `a[b]` does in a page's script, where `b` may be `"location"`.
+	 *
+	 * - `"checked"` looks at the key first: with a string for `b`, `a[b]` takes
+	 *   about twice as long. An array's index costs nothing.
+	 * - `"unchecked"` leaves it alone. `window["location"]` is then the proxy's
+	 *   own: sites get wrong URLs, and can see the proxy and leave it.
+	 */
+	computedKeys: "checked" | "unchecked";
+	/**
+	 * How a function's `toString()` gives what the site wrote.
+	 *
+	 * - `"scramtags"` puts a comment in every function, and a list of its changes
+	 *   in every script, to undo them with. Scripts get 10 to 50% larger.
+	 * - `"none"` gives what runs. Sites can see that they were rewritten, and one
+	 *   that evaluates a function's source has it rewritten twice.
+	 */
+	functionSource: "scramtags" | "none";
+	/**
+	 * How scramjet's frames and the proxy's URLs are kept out of the stack traces
+	 * a page reads.
+	 *
+	 * - `"pst"` writes the trace itself, with `Error.prepareStackTrace`. A site
+	 *   that sets its own is ignored. Only where the browser has it: V8.
+	 * - `"none"` hides nothing. Sites can see the proxy in any error's `stack`.
+	 */
+	stackLeaks: "pst" | "none";
+	/**
+	 * What happens to a script that scramjet can't parse.
+	 *
+	 * - `"run"` runs it as it is. That does no harm if the browser can't parse it
+	 *   either. If it can, the script sees the proxy and can leave it.
+	 * - `"block"` doesn't run it. If it's inline, in a script element or an event
+	 *   handler, the whole document fails to load.
+	 */
+	invalidScripts: "run" | "block";
 };
 
-export interface ScramjetConfig {
-	globals: {
-		wrapfn: string;
-		wrappropertybase: string;
-		wrappropertyfn: string;
-		callfn: string;
-		cleanrestfn: string;
-		importfn: string;
-		rewritefn: string;
-		metafn: string;
-		pushsourcemapfn: string;
-		registerrealmfn: string;
-		standinfn: string;
-		trysetfn: string;
-		templocid: string;
-		tempreceiverid: string;
-		tempcalleeid: string;
-		tempunusedid: string;
-	};
-	flags: ScramjetFlags;
-	maskedfiles: string[];
-}
+/** For finding out what goes wrong. All of it is off unless you turn it on. */
+export type DebugSwitches = {
+	/** Name the API that was called in stack traces. */
+	debugTrampolines: boolean;
+	/** Give external scripts a `sourceURL`: their real URL. */
+	debugSourceURL: boolean;
+	/** Keep pages from clearing the console and from replacing `console.log`. */
+	antiAntiDebugger: boolean;
+	/** Log how long rewrites take, and parse errors. */
+	logRewrites: boolean;
+	/** Log each error a page's script catches. Changes the rewritten scripts. */
+	interceptHiddenErrors: boolean;
+};
 
 /**
- * The config for Scramjet initialization.
+ * The names that rewritten scripts and the client find each other by, on the
+ * page's global object. Each is an identifier of its own.
  */
-export interface ScramjetInitConfig extends Omit<
-	ScramjetConfig,
-	"codec" | "flags"
-> {
-	flags: Partial<ScramjetFlags>;
-	codec: {
-		encode: (url: string) => string;
-		decode: (url: string) => string;
+export type Globals = {
+	wrapfn: string;
+	wrappropertybase: string;
+	wrappropertyfn: string;
+	callfn: string;
+	cleanrestfn: string;
+	importfn: string;
+	rewritefn: string;
+	metafn: string;
+	pushsourcemapfn: string;
+	registerrealmfn: string;
+	standinfn: string;
+	trysetfn: string;
+	templocid: string;
+	tempreceiverid: string;
+	tempcalleeid: string;
+	tempunusedid: string;
+};
+
+/** What an embedder writes. Whatever is left out, scramjet decides. */
+export type ScramjetOptions = {
+	/**
+	 * One value, which has to work in this browser, or a list, of which the first
+	 * that works is used.
+	 */
+	strategies?: {
+		[K in keyof Strategies]?: Strategies[K] | readonly Strategies[K][];
 	};
-}
+	debug?: Partial<DebugSwitches>;
+	globals?: Partial<Globals>;
+	/**
+	 * The ends of the URLs of your own scripts in the page, to keep them out of
+	 * its stack traces and resource timing. They are added to the ones already
+	 * there.
+	 */
+	maskedfiles?: string[];
+};
+
+/** What core works with. `settleConfig` makes it from {@link ScramjetOptions}. */
+export type ScramjetConfig = {
+	readonly strategies: Readonly<Strategies>;
+	readonly debug: Readonly<DebugSwitches>;
+	readonly globals: Readonly<Globals>;
+	readonly maskedfiles: string[];
+};
 
 //eslint-disable-next-line
 export type AnyFunction = Function;

@@ -15,13 +15,7 @@ import {
 	unrewriteUrl,
 	type URLMeta,
 } from "@rewriters/url";
-import {
-	flagEnabled,
-	BooleanFlag,
-	HtmlRewriterHooks,
-	ScramjetContext,
-	ScramjetHeaders,
-} from "@/shared";
+import { HtmlRewriterHooks, ScramjetContext, ScramjetHeaders } from "@/shared";
 import { iswindow } from "./entry";
 import { SingletonBox } from "./singletonbox";
 import { AttributeLayer } from "./attributes";
@@ -1013,10 +1007,6 @@ export class ScramjetClient {
 		if (!nWin.name) nWin.name = generatedFrameName();
 
 		return nWin.name;
-	}
-
-	flagEnabled(flag: BooleanFlag): boolean {
-		return flagEnabled(flag, this.context);
 	}
 
 	get config(): ScramjetConfig {

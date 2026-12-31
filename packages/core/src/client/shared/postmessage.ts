@@ -9,7 +9,6 @@ import {
 	_URL,
 } from "@/shared/snapshot";
 import { Arguments, dictionaryReader, idlConverter } from "@client/webidl";
-import { incumbencyMode } from "@/shared/incumbency";
 import { incumbentFor, interceptDepth } from "./incumbency";
 
 /**
@@ -145,7 +144,7 @@ export default function (client: ScramjetClient, self: Self) {
 					client,
 					interceptDepth(client)
 				);
-				if (incumbencyMode(client.context) === "none") {
+				if (client.config.strategies.incumbency === "none") {
 					// `none` records no evidence. The payload's prototype is not
 					// evidence of the caller either, but it is all this mode has
 					sender = getLegacyRealm(args);

@@ -6,7 +6,6 @@ import {
 	ScramjetFetchRequest,
 } from ".";
 import {
-	flagEnabled,
 	isHtmlMimeType,
 	isJavascriptMimeType,
 	rewriteCss,
@@ -124,7 +123,7 @@ export async function rewriteBody(
 						parsed.isModule
 					);
 
-				if (flagEnabled("debugSourceURL", handler.context)) {
+				if (handler.context.config.debug.debugSourceURL) {
 					if (typeof rewritten !== "string") {
 						rewritten = TextDecoder_decode(rewritten);
 					}
