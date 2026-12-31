@@ -24,6 +24,7 @@ import { rewriterWasm } from "@/shared/rewriters/wasm";
 import {
 	bomSniff,
 	extractCharsetFromContentType,
+	extractCharsetFromCss,
 	sniffEncoding,
 } from "@/shared/sniffEncoding";
 import { documentReferrer } from "./headers";
@@ -35,9 +36,8 @@ import {
 } from "@/shared/snapshot";
 
 /**
- * The body to send for `response`. Documents and scripts that are rewritten are
- * UTF-8 from then on, whatever they were, and `headers`, which they are sent
- * with, are made to say so.
+ * The body to send for `response`. What is rewritten is UTF-8 from then on,
+ * whatever it was, and `headers`, which it is sent with, are made to say so.
  */
 export async function rewriteBody(
 	handler: ScramjetFetchHandler,
@@ -143,14 +143,30 @@ export async function rewriteBody(
 			}
 			return response.body;
 		}
-		case "style":
-			return rewriteCss(await response.text(), handler.context, parsed.meta);
+		case "style": {
+			labelUtf8(headers, "text/css");
+			const bytes = new _Uint8Array(await response.arrayBuffer());
+			const encoding = parsed.isModule
+				? "UTF-8"
+				: (ownEncoding(bytes, contentType) ??
+					extractCharsetFromCss(bytes) ??
+					parsed.meta.encoding ??
+					"UTF-8");
+			// its imports fall back to it in turn
+			parsed.meta.encoding = encoding;
+
+			return rewriteCss(
+				decodeAs(bytes, encoding),
+				handler.context,
+				parsed.meta
+			);
+		}
 		default:
 			return response.body;
 	}
 }
 
-/** The encoding that a script comes with, which wins over any other. */
+/** The encoding that a script or stylesheet comes with, which wins over any other. */
 function ownEncoding(
 	bytes: Uint8Array,
 	contentType: string | null
@@ -173,8 +189,8 @@ function toUtf8(bytes: Uint8Array, encoding: string): Uint8Array {
 }
 
 /**
- * Have the Content-Type of a rewritten script say that it is UTF-8. One without
- * a type is only given `typeIfNone`, if there is one.
+ * Have the Content-Type of a rewritten script or stylesheet say that it is
+ * UTF-8. One without a type is only given `typeIfNone`, if there is one.
  */
 function labelUtf8(headers: ScramjetHeaders, typeIfNone?: string) {
 	const type = headers.get("content-type");
