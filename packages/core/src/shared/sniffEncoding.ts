@@ -11,7 +11,7 @@
  * https://encoding.spec.whatwg.org/#concept-encoding-get
  */
 
-import { Math_min, String_fromCharCode } from "./snapshot";
+import { Math_min, RegExp_exec, String_fromCharCode } from "./snapshot";
 
 // https://encoding.spec.whatwg.org/#concept-encoding-get
 // Maps all labels (lowercased, stripped of leading/trailing ASCII whitespace) to their encoding name.
@@ -1019,6 +1019,22 @@ export function extractCharsetFromContentType(
 	}
 
 	return null;
+}
+
+/**
+ * The encoding in a stylesheet's `@charset`, which has to be its first bytes,
+ * spelled exactly like this.
+ * https://drafts.csswg.org/css-syntax-3/#determine-the-fallback-encoding
+ */
+export function extractCharsetFromCss(bytes: Uint8Array): string | null {
+	const start = String_fromCharCode(...bytes.subarray(0, 1024));
+	const match = RegExp_exec(/^@charset "([^"]*)";/, start);
+	const encoding = match && getEncoding(match[1]);
+
+	// it was read as ASCII, so UTF-16 can't be true
+	return encoding === "UTF-16BE" || encoding === "UTF-16LE"
+		? "UTF-8"
+		: encoding;
 }
 
 /**

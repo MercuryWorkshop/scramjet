@@ -75,14 +75,19 @@ export function isFetchPreload(getAttr: (name: string) => string | null) {
 }
 
 /**
- * The encoding for the URL of a link that preloads a script. With another URL
- * than its script's, the script would be fetched twice.
+ * The encoding for the URL of a link that loads a stylesheet, or preloads one or
+ * a script. If a preload has another URL than what it is for, that is fetched
+ * twice.
  */
 export function linkEncoding(
 	getAttr: (name: string) => string | null,
 	meta: URLMeta
 ): string | undefined {
-	const isText = getAttr("as")?.toLowerCase() === "script";
+	const as = getAttr("as")?.toLowerCase();
+	const isText =
+		hasRelToken(getAttr("rel") ?? "", "stylesheet") ||
+		as === "script" ||
+		as === "style";
 
 	return isText ? fallbackEncoding(getAttr("charset"), meta) : undefined;
 }

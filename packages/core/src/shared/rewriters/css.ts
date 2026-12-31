@@ -1,5 +1,7 @@
 import {
+	RewriteUrlOptions,
 	URLMeta,
+	fallbackEncoding,
 	isFragmentOnly,
 	rewriteUrl,
 	unrewriteUrl,
@@ -39,15 +41,22 @@ function handleCss(
 ) {
 	// regex from vk6 (https://github.com/ading2210)
 	const urlRegex =
-		/(?i:url)\((?:\s*"((?:\\.|[^"])+)"\s*|\s*'((?:\\.|[^'])+)'\s*|((?!\s*['"])(?!\s*\))(?:\\.|[^)])+?))\)/gm;
+		/(@import\s+)?(?i:url)\((?:\s*"((?:\\.|[^"])+)"\s*|\s*'((?:\\.|[^'])+)'\s*|((?!\s*['"])(?!\s*\))(?:\\.|[^)])+?))\)/gm;
 	const Atruleregex =
 		/@import\s+((?i:url)\s*?\(.{0,9999}?\)|['"].{0,9999}?['"]|.{0,9999}?)($|\s|;)/gm;
 	css = String(css);
 	if (!cssMayHoldUrl(css)) return css;
+	// a stylesheet it imports falls back to this one's encoding
+	const importOptions = meta && { encoding: fallbackEncoding(null, meta) };
+	const convert = (url: string, options?: RewriteUrlOptions) =>
+		type === "rewrite"
+			? rewriteUrl(url.trim(), context, meta!, options)
+			: unrewriteUrl(url.trim(), context);
 	css = css.replace(
 		urlRegex,
 		(
 			match,
+			atImport: string | undefined,
 			doubleQuotedUrl: string | undefined,
 			singleQuotedUrl: string | undefined,
 			unquotedUrl: string | undefined
@@ -61,10 +70,7 @@ function handleCss(
 			// rewritten one is an external resource that never renders
 			if (isFragmentOnly(url)) return match;
 
-			const encodedUrl =
-				type === "rewrite"
-					? rewriteUrl(url.trim(), context, meta!)
-					: unrewriteUrl(url.trim(), context);
+			const encodedUrl = convert(url, atImport ? importOptions : undefined);
 
 			// a callback - see the @import rewrite below
 			return match.replace(url, () => encodedUrl);
@@ -77,10 +83,7 @@ function handleCss(
 				if (firstQuote.startsWith("url")) {
 					return match;
 				}
-				const encodedUrl =
-					type === "rewrite"
-						? rewriteUrl(url.trim(), context, meta!)
-						: unrewriteUrl(url.trim(), context);
+				const encodedUrl = convert(url, importOptions);
 
 				return `${firstQuote}${encodedUrl}${endQuote}`;
 			}

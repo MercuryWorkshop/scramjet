@@ -63,9 +63,9 @@ export type URLMeta = {
 	 */
 	initiatorOrigin?: string;
 	/**
-	 * What a classic script without a charset of its own is read as. In a
-	 * document, that is the document's encoding; in a script's request, what
-	 * its URL says.
+	 * What a classic script or a stylesheet without a charset of its own is
+	 * read as. In a document, that is the document's encoding; in a sheet, the
+	 * sheet's, for its imports; in a request for either, what its URL says.
 	 */
 	encoding?: string;
 };
@@ -230,9 +230,10 @@ export function proxySearchParams(
 }
 
 /**
- * The encoding to put in the URL of a script that `meta` loads, or undefined for
- * UTF-8, the default. `charset` is its element's.
+ * The encoding to put in the URL of a script or stylesheet that `meta` loads, or
+ * undefined for UTF-8, the default. `charset` is its element's.
  * https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
+ * https://drafts.csswg.org/css-syntax-3/#environment-encoding
  */
 export function fallbackEncoding(
 	charset: string | null,
