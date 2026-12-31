@@ -17,7 +17,7 @@ import {
 } from "@rewriters/url";
 import { HtmlRewriterHooks, ScramjetContext, ScramjetHeaders } from "@/shared";
 import { iswindow } from "./entry";
-import { SingletonBox } from "./singletonbox";
+import { SingletonBox, type BrandCheck } from "./singletonbox";
 import { AttributeLayer } from "./attributes";
 import { rewriteJs } from "@rewriters/js";
 import { TextLayer } from "./text";
@@ -342,6 +342,20 @@ export class ScramjetClient {
 	 */
 	natives(name: NativeInterface): any {
 		return this.savedNatives.get(name);
+	}
+
+	/**
+	 * The check for being an instance of interface `name`, from this realm or
+	 * another it can reach. Undefined if the browser doesn't have it.
+	 *
+	 * Only before `hook()`, while the page can't have replaced the constructor:
+	 * every interceptor asks as it is installed, and a plugin can in `init.pre`.
+	 * After that there is `client.box.instanceof`.
+	 */
+	brand(name: string): BrandCheck | undefined {
+		if (this.hooked) throw new Error("client.brand() after client.hook()");
+
+		return this.box.brand(this, name);
 	}
 
 	constructor(

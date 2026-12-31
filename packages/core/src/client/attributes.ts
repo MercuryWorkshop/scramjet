@@ -28,6 +28,7 @@
  * document never held.
  */
 
+import type { BrandCheck } from "./singletonbox";
 import type { ScramjetClient } from "@client/index";
 import { applyHtmlRule, htmlRules } from "@/shared/htmlRules";
 import {
@@ -255,7 +256,10 @@ export class AttributeLayer {
 		has(element: Element, name: string): boolean;
 	};
 
+	private readonly isHtmlDocument: BrandCheck;
+
 	constructor(private readonly client: ScramjetClient) {
+		this.isHtmlDocument = client.brand("HTMLDocument") ?? (() => false);
 		this.raw = {
 			get: (element, name) =>
 				new client.native.Element(element).getAttribute(name),
@@ -281,7 +285,7 @@ export class AttributeLayer {
 
 		return (
 			nElement.namespaceURI === HTML_NAMESPACE &&
-			this.client.box.instanceof(nElement.ownerDocument, "HTMLDocument")
+			this.isHtmlDocument(nElement.ownerDocument)
 		);
 	}
 

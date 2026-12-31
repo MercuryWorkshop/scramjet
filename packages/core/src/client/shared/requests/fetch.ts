@@ -171,6 +171,8 @@ export default function (client: ScramjetClient, self: Self) {
 		return iterable;
 	};
 
+	const isHeaders = client.brand("Headers")!;
+
 	/**
 	 * A `HeadersInit`, in a form the native reads without running anything of
 	 * the page's: entries in a sequence of {@link ownIterable}s - a Headers
@@ -184,7 +186,7 @@ export default function (client: ScramjetClient, self: Self) {
 		// the `@@iterator` it would be read with
 		const headers = client.box.taggedHeaders.has(value as Headers)
 			? toNativeHeaders(value as Headers)
-			: client.box.instanceof(value, "Headers")
+			: isHeaders(value)
 				? (value as Headers)
 				: null;
 		if (headers) {
@@ -231,7 +233,7 @@ export default function (client: ScramjetClient, self: Self) {
 					eventSourceEligible: "required boolean",
 					triggerEligible: "required boolean",
 				},
-				client.box
+				client
 			),
 			// Chrome's is `any`, converted by the constructor steps rather
 			// than here: a string's `toString` runs after every member is read
@@ -259,7 +261,7 @@ export default function (client: ScramjetClient, self: Self) {
 	const requestInitReader = dictionaryReaderOf(
 		"RequestInit",
 		REQUEST_INIT,
-		client.box
+		client
 	);
 	const readRequestInit = (
 		value: unknown,
