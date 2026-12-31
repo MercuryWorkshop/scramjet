@@ -372,6 +372,23 @@ export default function (client: ScramjetClient, self: Self) {
 		}
 	});
 
+	client.Intercept(class extends HTMLBodyElement {
+		// a DOMString, not a URL: it reads back as it was written
+		@Type("DOMString")
+		get background(): string {
+			void super.background;
+
+			return reflect(this, "background");
+		}
+
+		@Type("DOMString")
+		set background(value: string) {
+			void super.background;
+
+			set(this, "background", value);
+		}
+	});
+
 	// --- embedded content ---------------------------------------------------
 
 	client.Intercept(class extends HTMLIFrameElement {
