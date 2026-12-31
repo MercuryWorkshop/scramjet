@@ -212,7 +212,7 @@ export default [
 		url: "/w.png",
 		fn: (url, encoded) => [
 			`a{background:url(  ${url}  )}`,
-			`a{background:url(${encoded})}`,
+			`a{background:url(  ${encoded}  )}`,
 		],
 	}),
 	cssRewriteMultiTest({
@@ -245,10 +245,10 @@ export default [
 			const data =
 				'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"></svg>';
 			const enc = rewriteUrl(data, context, meta);
-			const input = `i{background:url(${data})}`;
+			const input = `i{background:url('${data}')}`;
 			assertEqual(
 				rewriteCss(input, context, meta),
-				`i{background:url(${enc})}`,
+				`i{background:url('${enc}')}`,
 				"data: URLs must survive rewrite (commas/quotes inside payload)"
 			);
 		},

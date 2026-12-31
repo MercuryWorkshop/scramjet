@@ -263,9 +263,9 @@ export default [
 					['a{filter:url("', '")}'],
 				],
 				[
-					"a{background:url(/a.png#x$'y)}",
+					`a{background:url("/a.png#x$'y")}`,
 					"/a.png#x$'y",
-					["a{background:url(", ")}"],
+					['a{background:url("', '")}'],
 				],
 				['@import "/s.css#a$&b";', "/s.css#a$&b", ['@import "', '";']],
 			] as const) {

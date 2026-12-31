@@ -1,4 +1,4 @@
-import { cssMayHoldUrl, rewriteCss, unrewriteCss } from "@rewriters/css";
+import { cssMayNeedEdits, rewriteCss, unrewriteCss } from "@rewriters/css";
 import { ScramjetClient } from "@client/index";
 import {
 	Object_getOwnPropertyDescriptor,
@@ -43,7 +43,7 @@ export default function (client: ScramjetClient, self: Self) {
 		// is what this skips: it serializes the whole declaration block
 		if (
 			written !== undefined &&
-			!cssMayHoldUrl(written) &&
+			!cssMayNeedEdits(written) &&
 			!attrs.raw.has(owner, STYLE_MIRROR)
 		) {
 			return;
