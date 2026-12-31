@@ -145,7 +145,7 @@ export async function doHandleFetch(
 		response.rawHeaders
 	);
 
-	if (isRedirect(response)) {
+	if (isRedirect(response.status, responseHeaders)) {
 		const location = new _URL(responseHeaders.get("location"));
 
 		// the initiator never changes through a redirect chain, and is handed on
@@ -204,7 +204,7 @@ export async function doHandleFetch(
 		responseHeaders.set("location", location.href);
 	}
 
-	if (response.body && !isRedirect(response)) {
+	if (response.body && !isRedirect(response.status, responseHeaders)) {
 		responseBody = await rewriteBody(
 			handler,
 			parsed,

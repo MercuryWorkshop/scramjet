@@ -223,8 +223,9 @@ export async function rewriteResponseHeaders(
 	}
 
 	for (const urlHeader of URL_HEADERS) {
-		if (headers.has(urlHeader)) {
-			const url = headers.get(urlHeader)!;
+		const url = headers.get(urlHeader);
+		// an empty Location is no redirect, so it must stay empty
+		if (url) {
 			const rewrittenUrl = rewriteUrl(url, handler.context, parsed.meta);
 			headers.set(urlHeader, rewrittenUrl);
 		}
