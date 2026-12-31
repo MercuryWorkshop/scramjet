@@ -1,5 +1,11 @@
 import { ScramjetClient, type Trap } from "@client/index";
-import { Arguments, Returns, Type } from "@client/webidl";
+import {
+	Arguments,
+	Constructor,
+	dictionaryReaderOf,
+	Returns,
+	Type,
+} from "@client/webidl";
 import {
 	Object_getPrototypeOf,
 	Object_keys,
@@ -287,6 +293,44 @@ export default function (client: ScramjetClient, self: Self) {
 
 		return proxy;
 	};
+
+	// https://html.spec.whatwg.org/multipage/webstorage.html#storageeventinit
+	const readStorageEventInit = dictionaryReaderOf(
+		"StorageEventInit",
+		{
+			// EventInit's three are read first, and sort first too
+			bubbles: "boolean",
+			cancelable: "boolean",
+			composed: "boolean",
+			key: "DOMString?",
+			newValue: "DOMString?",
+			oldValue: "DOMString?",
+			storageArea: areaOf,
+			url: "USVString",
+		},
+		client.box
+	);
+
+	// an event holds the real area, and the page only ever sees its wrapper
+	client.Intercept(class extends StorageEvent {
+		@Constructor("DOMString", "optional StorageEventInit")
+		static konstructor(type: string, eventInitDict?: StorageEventInit) {
+			return new this(type, readStorageEventInit(eventInitDict));
+		}
+
+		@Type("Storage?")
+		get storageArea(): Storage | null {
+			const area = super.storageArea;
+
+			return area && wrap(area);
+		}
+	});
+	client.Proxy("StorageEvent.prototype.initStorageEvent", {
+		apply(ctx) {
+			// eslint-disable-next-line scramjet-core/no-poisoned-ctx-value
+			if (ctx.args.length > 7) ctx.args[7] = areaOf(ctx.args[7]);
+		},
+	});
 
 	// Through `Trap`, not `delete self.localStorage` followed by an assignment:
 	// the attribute stays a readonly accessor rather than becoming a data
