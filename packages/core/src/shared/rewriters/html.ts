@@ -22,6 +22,7 @@ import { ScramjetContext } from "@/shared";
 import { applyHtmlRule, htmlRules } from "@/shared/htmlRules";
 import { scanFragment } from "@rewriters/fragmentscan";
 import { base64Decode, bytesToBase64 } from "@/shared/util";
+import { decodeByteText, withBytesOf } from "@/shared/pageBytes";
 import { Tap } from "@/Tap";
 import { RawHeaders } from "@mercuryworkshop/proxy-transports";
 import {
@@ -252,6 +253,8 @@ const REWRITTEN_TEXT = ["script", "style"];
  * parsed document: see {@link htmlRewriterHooked}.
  */
 export class StreamingHtmlRewriter {
+	/** Set for a page that comes and goes out as byte text: see `shared/pageBytes`. */
+	encoding?: string;
 	private readonly parser: Parser;
 	/** the source from `base` on that has not been written out yet */
 	private source = "";
@@ -332,6 +335,27 @@ export class StreamingHtmlRewriter {
 		}
 	}
 
+	/** write out `text`, which was decoded, for the source up to `to` */
+	private replaceTo(to: number, text: string) {
+		const source = this.slice(this.cursor, to);
+		this.out += this.encoding ? withBytesOf(source, text, this.encoding) : text;
+		this.cursor = to;
+	}
+
+	private decode(text: string): string {
+		return this.encoding ? decodeByteText(text, this.encoding) : text;
+	}
+
+	private decodeAttributes(attribs: Record<string, string>) {
+		if (!this.encoding) return attribs;
+		const decoded: Record<string, string> = Object_create(null);
+		for (const name of Object_keys(attribs)) {
+			decoded[this.decode(name)] = this.decode(attribs[name]);
+		}
+
+		return decoded;
+	}
+
 	private flush(): string {
 		if (!this.held) this.copyTo(this.covered);
 		// drop what has been written out
@@ -356,7 +380,7 @@ export class StreamingHtmlRewriter {
 			this.htmlcontext,
 			script
 		);
-		for (const element of scripts) this.out += render(element);
+		for (const element of scripts) this.replaceTo(this.cursor, render(element));
 	}
 
 	// parser events
@@ -380,7 +404,7 @@ export class StreamingHtmlRewriter {
 			this.inject();
 		}
 
-		const element = new Element(name, attribs);
+		const element = new Element(name, this.decodeAttributes(attribs));
 		if (Array_indexOf(REWRITTEN_TEXT, name) !== -1) {
 			this.copyTo(start);
 			this.held = {
@@ -397,8 +421,7 @@ export class StreamingHtmlRewriter {
 		traverseParsedHtml(element, this.context, this.meta);
 		if (attributeList(element) !== before) {
 			this.copyTo(start);
-			this.out += renderStartTag(element, selfClosing);
-			this.cursor = end;
+			this.replaceTo(end, renderStartTag(element, selfClosing));
 		}
 		if (intoHead) {
 			this.copyTo(end);
@@ -438,7 +461,7 @@ export class StreamingHtmlRewriter {
 
 	/** a held script or style's start tag and its text up to `textEnd`, rewritten */
 	private writeHeld(held: NonNullable<typeof this.held>, textEnd: number) {
-		const text = held.text !== null ? held.text : this.slice(held.end, textEnd);
+		const text = this.decode(held.text ?? this.slice(held.end, textEnd));
 		const element = new Element(
 			held.element.name,
 			held.element.attribs,
@@ -447,10 +470,11 @@ export class StreamingHtmlRewriter {
 		traverseParsedHtml(element, this.context, this.meta);
 		const child = element.children[0];
 		const data = child && "data" in child ? child.data : "";
-		this.out +=
+		this.replaceTo(
+			textEnd,
 			renderStartTag(element, held.selfClosing) +
-			(held.text !== null ? encodeXML(data) : data);
-		this.cursor = textEnd;
+				(held.text !== null ? encodeXML(data) : data)
+		);
 	}
 
 	ontext(data: string) {

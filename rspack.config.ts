@@ -293,6 +293,8 @@ const createGenericConfig = (options: Partial<RspackOptions>) => {
 				new rspack.SwcJsMinimizerRspackPlugin({
 					minimizerOptions: {
 						module: options.output?.libraryTarget === "module",
+						// a script without a charset is read in the encoding of its page
+						format: { asciiOnly: true },
 					},
 				}),
 			],
