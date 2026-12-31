@@ -332,6 +332,7 @@
 		"platform-objecturl-revoke",
 		"platform-resource-timing-no-proxy-internals",
 		"pmwrap-detached-loses-receiver",
+		"redirects-304-is-not-one",
 		"referrer-about-blank-iframe",
 		"referrer-about-blank-iframe-inherits-policy",
 		"referrer-cors-redirect-back-tainted-origin",

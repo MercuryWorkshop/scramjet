@@ -1,10 +1,13 @@
-import { BareResponse } from "@mercuryworkshop/proxy-transports";
+import { ScramjetHeaders } from "@/shared";
 import { ScramjetFetchParsed } from ".";
 import { _Set, _URL } from "@/shared/snapshot";
 import { MAX_REFERRER_LENGTH } from "@rewriters/url";
 
-export function isRedirect(response: BareResponse) {
-	return response.status >= 300 && response.status < 400;
+// https://fetch.spec.whatwg.org/#redirect-status
+const REDIRECT_STATUSES = new _Set([301, 302, 303, 307, 308]);
+
+export function isRedirect(status: number, headers: ScramjetHeaders) {
+	return REDIRECT_STATUSES.has(status) && !!headers.get("location");
 }
 
 export function isDocument(parsed: ScramjetFetchParsed) {
