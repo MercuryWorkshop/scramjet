@@ -34,10 +34,23 @@ export function settleConfig(
 
 	return {
 		strategies: strategies as Strategies,
-		debug: { ...base.debug, ...options.debug },
-		globals: { ...base.globals, ...options.globals },
+		debug: withDefaults(options.debug, base.debug),
+		globals: withDefaults(options.globals, base.globals),
 		maskedfiles: [...base.maskedfiles, ...(options.maskedfiles ?? [])],
 	};
+}
+
+/** `options`, and for what they leave out or give as undefined, `defaults`. */
+function withDefaults<T extends object>(
+	options: Partial<T> = {},
+	defaults: T
+): T {
+	const result = { ...defaults };
+	for (const key of Object_keys(defaults) as (keyof T)[]) {
+		result[key] = options[key] ?? defaults[key];
+	}
+
+	return result;
 }
 
 function firstThatWorks(name: string, wanted: string | readonly string[]) {

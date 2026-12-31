@@ -22,8 +22,8 @@ it("puts the options over the base, key by key", () => {
 	expect(
 		settle({
 			strategies: { incumbency: "stamp", stackLeaks: undefined },
-			debug: { debugSourceURL: true },
-			globals: { callfn: "c" },
+			debug: { debugSourceURL: true, logRewrites: undefined },
+			globals: { callfn: "c", wrapfn: undefined },
 			maskedfiles: ["own.js"],
 		})
 	).toEqual({
