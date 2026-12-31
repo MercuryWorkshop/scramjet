@@ -273,9 +273,8 @@ export default [
 
 	// ------------------------------------------------------------------
 	basicTest({
-		// KNOWN FAILURE: the proxy's own scripts show up in the page's resource
-		// timeline under the harness origin, so RUM and performance-analytics
-		// libraries report requests the site never made.
+		// RUM and performance-analytics libraries would report requests the site
+		// never made.
 		name: "platform-resource-timing-no-proxy-internals",
 		js: `
 			const names = performance.getEntriesByType("resource").map((e) => e.name);

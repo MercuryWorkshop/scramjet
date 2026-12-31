@@ -330,7 +330,6 @@
 		"originisolation-cross-site-frame-access",
 		"platform-navigator-serviceworker",
 		"platform-objecturl-revoke",
-		"platform-resource-timing-no-proxy-internals",
 		"pmwrap-detached-loses-receiver",
 		"redirects-304-is-not-one",
 		"referrer-about-blank-iframe",

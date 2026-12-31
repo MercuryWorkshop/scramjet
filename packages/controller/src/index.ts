@@ -67,10 +67,15 @@ export const config: Config = {
 	},
 };
 
-const scramjetConfig: ScramjetConfig = {
-	...scramjetDefaultConfig,
-	maskedfiles: ["inject.js", "scramjet.wasm.js"],
-};
+/**
+ * Our own scripts in a page, for `maskedfiles`. Each frame has the wasm at a URL
+ * of its own, so only its end is given.
+ */
+const ownFiles = ({ scramjetPath, injectPath, virtualWasmPath }: Config) => [
+	new URL(scramjetPath, location.href).href,
+	new URL(injectPath, location.href).href,
+	virtualWasmPath,
+];
 
 export class ManagedPlugin extends Plugin {
 	frame: Frame = null!;
@@ -332,10 +337,13 @@ export class Controller {
 
 	constructor(public init: ControllerInit) {
 		assertRuntimeScramjetVersion();
-		this.scramjetConfig = settleConfig(init.scramjet ?? {}, scramjetConfig);
+		this.config = deepMerge(config, init.config || {}) as Config;
+		this.scramjetConfig = settleConfig(init.scramjet ?? {}, {
+			...scramjetDefaultConfig,
+			maskedfiles: ownFiles(this.config),
+		});
 		this.id = makeId();
 		this.cookieStorage = new CookieStorage(this.cookieJar, this.id);
-		this.config = deepMerge(config, init.config || {}) as Config;
 		this.prefix = this.config.prefix + this.id + "/";
 		this.serviceWorkerController = init.serviceworker;
 
