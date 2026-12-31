@@ -1,14 +1,20 @@
 import { IncrementalHtmlRewriter } from "@/shared";
 import { ScramjetClient } from "./client";
-import { SourceMaps } from "./shared/sourcemaps";
-import { ScriptRealm } from "./shared/incumbency";
-import type { CallSite } from "@/shared/incumbency";
-import type { NullArray } from "@/shared/htmlparser/safe";
+import { iswindow } from "./entry";
 import {
-	Object_getOwnPropertyNames,
+	decodeRewrites,
+	type Rewrite,
+	type SourceMap,
+} from "./shared/sourcemaps";
+import { nullArray, type NullArray } from "@/shared/htmlparser/safe";
+import {
+	Array_push,
 	Object_getOwnPropertyDescriptor,
+	Object_getPrototypeOf,
 	_WeakMap,
 	_Map,
+	_Set,
+	_WeakRef,
 	_WeakSet,
 	Object_create,
 	Function_hasInstance,
@@ -16,18 +22,38 @@ import {
 import { FakeWebSocketState } from "./shared/requests/WebSocket";
 import { FakeWebSocketStreamState } from "./shared/requests/WebSocketStream";
 import type { CspState } from "./csp";
+import type { AnyFunction } from "@/types";
 
+/** Whether a value is an instance of an interface, from any realm. */
+export type BrandCheck = (value: unknown) => boolean;
+
+/** A script that ran in a client, which holds its stack frame. */
+type PendingScript = { clientId: string; scriptId: string };
+
+/**
+ * What the realms of a page and its frames share. It lives as long as the page,
+ * so it holds what belongs to one realm weakly: a frame's client goes when its
+ * realm does, which is when the frame is gone and nothing uses an object or a
+ * function of it any more.
+ *
+ * Every object holds the realm it was made in, a `WeakRef` too. So what the box
+ * keeps is made in its own methods, which run in the page's realm.
+ */
 export class SingletonBox {
-	clients: ScramjetClient[] = [];
 	/**
 	 * Every client by its id, which is how a posted message names its sender -
-	 * see `shared/postmessage.ts` and `MessageEvent.source` in `shared/event.ts`.
+	 * see `shared/postmessage.ts`.
 	 */
-	clientIds: _Map<string, ScramjetClient> = new _Map();
+	clientIds: _Map<string, _WeakRef<ScramjetClient>> = new _Map();
+	/**
+	 * Who posted each message a window got, for `MessageEvent.source`. The event
+	 * keeps its sender's realm, as in a browser.
+	 */
+	messageSenders: _WeakMap<Event, ScramjetClient> = new _WeakMap();
 	cspStates: _WeakMap<ScramjetClient, CspState> = new _WeakMap();
-	globals: _Map<Self, ScramjetClient> = new _Map();
-	documents: _Map<Document, ScramjetClient> = new _Map();
-	histories: _Map<History, ScramjetClient> = new _Map();
+	globals: _WeakMap<Self, ScramjetClient> = new _WeakMap();
+	documents: _WeakMap<Document, ScramjetClient> = new _WeakMap();
+	histories: _WeakMap<History, ScramjetClient> = new _WeakMap();
 	/**
 	 * The proxy URL each site URL has had in a document's history. A link
 	 * written on the entry URL (`/catalog#reviews`, parsed while there) is
@@ -36,9 +62,9 @@ export class SingletonBox {
 	 * navigation and the document reloads.
 	 */
 	historyUrls: _WeakMap<ScramjetClient, _Map<string, string>> = new _WeakMap();
-	objectPrototypes: _Map<object, ScramjetClient> = new _Map();
-	locations: _Map<Location, ScramjetClient> = new _Map();
-	functions: _Map<typeof Function, ScramjetClient> = new _Map();
+	objectPrototypes: _WeakMap<object, ScramjetClient> = new _WeakMap();
+	locations: _WeakMap<Location, ScramjetClient> = new _WeakMap();
+	functions: _WeakMap<typeof Function, ScramjetClient> = new _WeakMap();
 	writeRewriters: _WeakMap<Document, IncrementalHtmlRewriter> = new _WeakMap(
 		[]
 	);
@@ -210,12 +236,24 @@ export class SingletonBox {
 	socketstreammap: _WeakMap<WebSocketStream, FakeWebSocketStreamState> =
 		new _WeakMap();
 
-	ctors: Record<string, ((...args: any[]) => any)[]> = Object_create(null);
+	/** The prototypes {@link brand} looks for, by interface: one of each realm. */
+	private brands: _Map<string, _WeakSet<object>> = new _Map();
+	/**
+	 * The interfaces without an `on…` handler that `shared/event.ts` wraps.
+	 * Looking makes the browser build the interface, and it has seven hundred,
+	 * so later realms skip these.
+	 */
+	withoutHandlers: _Set<string> = new _Set();
 
-	sourcemaps: SourceMaps = {};
+	/** By scramtag. The clients whose scripts brought a map hold it. */
+	private sourcemaps: Record<string, _WeakRef<SourceMap>> = {};
 
-	/** keyed by the private ID a rewritten script registers itself under */
-	scriptrealms: Record<string, ScriptRealm> = {};
+	/**
+	 * The ids of the clients a rewritten script ran in, latest last, by the private
+	 * ID the script registers itself under. A page and its frame can run the same
+	 * copy: the browser hands a cacheable script on without asking the proxy again.
+	 */
+	private scriptrealms: Record<string, NullArray<string>> = {};
 
 	/** `pst` mode's index into {@link scriptrealms}: script source hash -> registration ID */
 	// prototype-less: a deferred hash is written after the page has run, and
@@ -224,11 +262,10 @@ export class SingletonBox {
 
 	/**
 	 * `pst` registrations not in {@link scripthashes} yet, by script name. A
-	 * script's hash is a digest of its whole source, so it is only taken when
-	 * a lookup meets a frame from a script of the same name.
+	 * script's hash is a digest of its whole source, so it is only taken when a
+	 * lookup meets a frame from a script of the same name.
 	 */
-	scriptpending: Record<string, NullArray<[CallSite, string]>> =
-		Object_create(null);
+	scriptpending: Record<string, NullArray<PendingScript>> = Object_create(null);
 
 	/**
 	 * `stamp` and `lazystamp` mode's incumbent: the realm of the innermost
@@ -240,13 +277,15 @@ export class SingletonBox {
 	 * innermost call can be the answer, so `callfn` overwrites this and never
 	 * puts it back: between calls it holds the realm that was last running,
 	 * which is the answer for a callback the host invoked with no script of
-	 * the page's on the stack.
+	 * the page's on the stack. So it keeps at most one realm that is gone, until
+	 * the next call.
 	 */
 	incumbent: Self | null = null;
 
 	/**
 	 * The backup incumbent settings object stack, innermost last. Shared for
-	 * the same reason {@link incumbent} is.
+	 * the same reason {@link incumbent} is. Empty when no callback is running, so
+	 * it keeps no realm.
 	 * https://html.spec.whatwg.org/multipage/webappapis.html#backup-incumbent-settings-object-stack
 	 */
 	backupincumbents: ScramjetClient[] = [];
@@ -273,44 +312,136 @@ export class SingletonBox {
 	constructor(public ownerclient: ScramjetClient) {}
 
 	registerClient(client: ScramjetClient, global: Self) {
-		this.clients.push(client);
 		this.globals.set(global, client);
-		this.documents.set(global.document, client);
 		this.locations.set(global.location, client);
-		this.histories.set(global.history, client);
+		if (iswindow) {
+			this.documents.set(global.document, client);
+			this.histories.set(global.history, client);
+		}
 		this.functions.set(global.Function, client);
 		this.objectPrototypes.set(global.Object.prototype, client);
 		client.id = `client-${this.nextClientId++}`;
-		this.clientIds.set(client.id, client);
-
-		const names = Object_getOwnPropertyNames(global);
-		for (const prop of names) {
-			const desc = Object_getOwnPropertyDescriptor(global, prop);
-			if (desc && typeof desc.value === "function") {
-				let ctors = this.ctors[prop];
-				if (!ctors) {
-					ctors = [];
-					this.ctors[prop] = ctors;
-				}
-				ctors[ctors.length] = desc.value;
-			}
-		}
+		this.clientIds.set(client.id, new _WeakRef(client));
 	}
 
-	instanceof(obj: any, name: string): boolean {
-		const ctors = this.ctors[name];
-		if (!ctors) {
-			dbg.error(`No constructors for ${name} found`);
+	registerScript(client: ScramjetClient, scriptId: string) {
+		const ids = (this.scriptrealms[scriptId] ??= nullArray());
+		if (ids[ids.length - 1] !== client.id) Array_push(ids, client.id);
+	}
+
+	/** The client a script ran in last, of those whose realm still lives. */
+	scriptClient(scriptId: string): ScramjetClient | null {
+		const ids = this.scriptrealms[scriptId];
+		while (ids.length) {
+			const client = this.clientIds.get(ids[ids.length - 1])?.deref();
+			if (client) return client;
+			ids.length--;
+		}
+
+		return null;
+	}
+
+	/** Leaves a script's hash for later, and tells how many of that name wait. */
+	deferScriptHash(
+		client: ScramjetClient,
+		name: string,
+		scriptId: string
+	): number {
+		const pending = (this.scriptpending[name] ??= nullArray());
+		Array_push(pending, { clientId: client.id, scriptId });
+
+		return pending.length;
+	}
+
+	registerSourceMap(
+		client: ScramjetClient,
+		buf: string | Uint8Array,
+		tag: string
+	) {
+		// a cached script brings the same map to every realm it runs in
+		let map = this.sourcemaps[tag]?.deref();
+		if (!map) {
+			// a buffer is decoded now, before the code it maps has run: the page can
+			// have held on to it on the way here (the rewriter's output object is an
+			// ordinary one) and changed it since. A base64 string, which is what
+			// most scripts carry, can't be, so it waits until it is needed
+			map = { rewrites: typeof buf === "string" ? buf : decodeRewrites(buf) };
+			this.sourcemaps[tag] = new _WeakRef(map);
+		}
+		client.sourcemaps.add(map);
+	}
+
+	/** The rewrites of the script with this scramtag, if its map is known. */
+	rewritesOf(tag: string): Rewrite[] | undefined {
+		const map = this.sourcemaps[tag]?.deref();
+		if (!map) return undefined;
+		if (typeof map.rewrites === "string") {
+			map.rewrites = decodeRewrites(map.rewrites);
+		}
+
+		return map.rewrites;
+	}
+
+	/** See {@link ScramjetClient.brand}. */
+	brand(client: ScramjetClient, name: string): BrandCheck | undefined {
+		const prototype = this.constructorOf(client, name)?.prototype;
+		if (!prototype) return undefined;
+
+		const prototypes = this.brands.get(name) ?? new _WeakSet<object>();
+		prototypes.add(prototype);
+		this.brands.set(name, prototypes);
+
+		return (value) => inheritsFromAny(value, prototypes);
+	}
+
+	/**
+	 * Whether `value` is an instance of interface `name`, from any realm. For
+	 * embedders, at any time: a name nobody asked {@link brand} for is looked up
+	 * in the value's realm as it is now, where a page may have replaced it.
+	 */
+	instanceof(value: unknown, name: string): boolean {
+		const prototypes = this.brands.get(name);
+		if (prototypes) return inheritsFromAny(value, prototypes);
+
+		try {
+			const client = this.ownerclient.relevantClient(value);
+			const ctor = this.constructorOf(client, name);
+
+			return !!ctor && Function_hasInstance(ctor, value);
+		} catch {
+			// the value's frame shows a page of another origin by now
 			return false;
 		}
-		// not `instanceof`, which would run a page-defined
-		// `Symbol.hasInstance` - and callers use the answer to decide whether a
-		// value gets rewritten
-		// this is the brand check every interceptor gates on, the hottest path
-		// in the client
-		for (const ctor of ctors) {
-			if (Function_hasInstance(ctor, obj)) return true;
-		}
-		return false;
 	}
+
+	/** The native constructor `name` of the client's realm, if it has one. */
+	private constructorOf(
+		client: ScramjetClient,
+		name: string
+	): AnyFunction | undefined {
+		const ctor = Object_getOwnPropertyDescriptor(client.global, name)?.value;
+		if (typeof ctor !== "function") return undefined;
+
+		return this.unproxy.get(ctor) ?? ctor;
+	}
+}
+
+/**
+ * `instanceof`, for the prototypes of any number of realms at once. This is the
+ * brand check every interceptor gates on, the hottest path in the client.
+ */
+function inheritsFromAny(
+	value: unknown,
+	prototypes: _WeakSet<object>
+): boolean {
+	if (value === null) return false;
+	if (typeof value !== "object" && typeof value !== "function") return false;
+
+	let prototype = Object_getPrototypeOf(value);
+	while (prototype !== null) {
+		if (prototypes.has(prototype)) return true;
+		prototype = Object_getPrototypeOf(prototype);
+	}
+
+	return false;
 }

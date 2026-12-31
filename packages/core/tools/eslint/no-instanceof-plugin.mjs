@@ -9,7 +9,7 @@ const noInstanceofPlugin = {
 				schema: [],
 				messages: {
 					noInstanceof:
-						"Do not use `instanceof`; it breaks across realms. Use `box.instanceof` instead",
+						"Do not use `instanceof`; it breaks across realms. Use a check from `client.brand()` instead",
 				},
 			},
 			create(context) {

@@ -218,6 +218,9 @@ export default function (client: ScramjetClient, self: Self) {
 			const data = new client.native.MessageEvent(event).data;
 			if (!isWindowEnvelope(data)) return;
 
+			const sender = client.box.clientIds.get(data.$scramjet$clientid)?.deref();
+			if (sender) client.box.messageSenders.set(event, sender);
+
 			const target = data.$scramjet$target;
 			if (target === null || target === client.originKey) return;
 

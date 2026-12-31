@@ -49,19 +49,10 @@ export default function (client: ScramjetClient, self: Self) {
 				source(this: MessageEvent) {
 					if (this.source === null) return null;
 
-					const data = this.data;
-					if (
-						typeof data === "object" &&
-						data !== null &&
-						Object_hasOwn(data, "$scramjet$messagetype")
-					) {
-						const cl = client.box.clientIds.get(data.$scramjet$clientid);
-						// a sender whose client has since gone - its document
-						// navigated away - leaves nothing better than the native
-						if (cl) return cl.global;
-					}
+					const sender = client.box.messageSenders.get(this);
 
-					return this.source;
+					// a control message has no sender here, and keeps the native's
+					return sender ? sender.global : this.source;
 				},
 				/**
 				 * The *sender's* origin, fixed when the message was posted.
@@ -657,23 +648,31 @@ export default function (client: ScramjetClient, self: Self) {
 	// native setter on a non-WebSocket and threw "Illegal invocation".
 	const synthetic = ["WebSocket"];
 
+	const handlertypes = Object_keys(handlers);
+
 	const ontargets = (): object[] => {
 		const found: object[] = [self.self];
 
 		for (const name of Object_getOwnPropertyNames(self)) {
 			if (Array_includes(synthetic, name)) continue;
+			if (client.box.withoutHandlers.has(name)) continue;
 
 			const descriptor = Object_getOwnPropertyDescriptor(self, name);
 			if (!descriptor || typeof descriptor.value !== "function") continue;
 
 			const proto = descriptor.value.prototype;
-			if (proto) found[found.length] = proto;
+			if (!proto) continue;
+
+			let hasHandler = false;
+			for (const type of handlertypes) {
+				if (Object_hasOwn(proto, "on" + type)) hasHandler = true;
+			}
+			if (hasHandler) found[found.length] = proto;
+			else client.box.withoutHandlers.add(name);
 		}
 
 		return found;
 	};
-
-	const handlertypes = Object_keys(handlers);
 
 	for (const target of ontargets()) {
 		for (const type of handlertypes) {
