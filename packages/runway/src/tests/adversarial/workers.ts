@@ -253,4 +253,97 @@ export default [
 			assertEqual(d.href, location.origin + "/sharedw.js", "self.location.href in a SharedWorker");
 		`
 	),
+
+	// a worker's synchronous XHR goes through the service worker, unlike a
+	// document's
+	...["classic", "module", "nested", "shared"].map((kind) =>
+		serverTest({
+			name: `worker-sync-xhr-${kind}`,
+			autoPass: false,
+			js: `
+				const kind = ${JSON.stringify(kind)};
+				const answer = await new Promise((resolve, reject) => {
+					if (kind === "shared") {
+						const worker = new SharedWorker("/sync.js");
+						worker.onerror = () => reject(new Error("the worker failed"));
+						worker.port.onmessage = (event) => resolve(event.data);
+						return;
+					}
+					const worker =
+						kind === "nested"
+							? new Worker("/nested.js")
+							: new Worker("/sync.js", { type: kind });
+					worker.onerror = () => reject(new Error("the worker failed"));
+					worker.onmessage = (event) => resolve(event.data);
+				});
+				for (const [what, value] of Object.entries(answer)) {
+					assertConsistent(what, value);
+				}
+				assertEqual(answer.get, "200 GET  /echo", "a GET");
+				pass();
+			`,
+			async start(server) {
+				const scripts: Record<string, string> = {
+					"/nested.js": `
+						const worker = new Worker("/sync.js");
+						worker.onmessage = (event) => postMessage(event.data);
+					`,
+					"/sync.js": `
+						const send = (method, url, body, type = "") => {
+							const xhr = new XMLHttpRequest();
+							xhr.open(method, url, false);
+							xhr.responseType = type;
+							try {
+								xhr.send(body);
+							} catch (error) {
+								return error.name;
+							}
+							const { status, response, responseURL } = xhr;
+							if (type) return response.byteLength;
+							return status + " " + response + " " + new URL(responseURL).pathname;
+						};
+						const blob = URL.createObjectURL(new Blob(["blob"]));
+						const blobXhr = new XMLHttpRequest();
+						blobXhr.open("GET", blob, false);
+						blobXhr.send();
+						const answer = {
+							get: send("GET", "/echo"),
+							post: send("POST", "/echo", "body"),
+							missing: send("GET", "/missing"),
+							binary: send("GET", "/binary", null, "arraybuffer"),
+							cookie: [send("GET", "/set-cookie"), send("GET", "/cookie")].join(),
+							blob: blobXhr.responseText,
+							unreachable: send("GET", "http://localhost:1/"),
+						};
+						if (self.SharedWorkerGlobalScope) {
+							self.onconnect = (event) => event.ports[0].postMessage(answer);
+						} else {
+							postMessage(answer);
+						}
+					`,
+				};
+				server.on("request", async (req, res) => {
+					const script = scripts[req.url!];
+					if (script) {
+						res.setHeader("content-type", "text/javascript");
+						res.end(script);
+					} else if (req.url === "/echo") {
+						let body = "";
+						for await (const chunk of req) body += chunk;
+						res.end(`${req.method} ${body}`);
+					} else if (req.url === "/binary") {
+						res.end(Buffer.from([0, 128, 255]));
+					} else if (req.url === "/set-cookie") {
+						res.setHeader("set-cookie", "sync=yes");
+						res.end("set");
+					} else if (req.url === "/cookie") {
+						res.end(String(req.headers.cookie?.includes("sync=yes")));
+					} else if (req.url === "/missing") {
+						res.statusCode = 404;
+						res.end("missing");
+					}
+				});
+			},
+		})
+	),
 ];

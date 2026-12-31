@@ -9,6 +9,7 @@ import {
 } from "@/shared/snapshot";
 import { carriedHeaderName, uncarriedHeaderName } from "@/shared/headers";
 import { ScramjetClient } from "@client/client";
+import { isworker } from "@client/entry";
 import { Arguments, Returns, Type } from "@client/webidl";
 
 export const enabled = (client: ScramjetClient, self: Self) =>
@@ -35,10 +36,10 @@ export default function (client: ScramjetClient) {
 
 			if (arguments.length < 3) return super.open(method, rewritten);
 
-			if (isAsync === false) {
+			if (isAsync === false && !isworker) {
 				// a scramjet limitation: browsers still do it, but a document's
 				// goes past the service worker, so the proxy never sees it. A
-				// worker's does reach it, and could be let through
+				// worker's does reach it, so it works there
 				throw client.errors.domException("InvalidAccessError", {
 					execute: "open",
 					on: "XMLHttpRequest",
