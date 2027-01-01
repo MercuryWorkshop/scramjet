@@ -3,9 +3,10 @@ import {
 	Object_keys,
 	_Set,
 	_URL,
+	_URLSearchParams,
 	Error,
 } from "@/shared/snapshot";
-import { proxySearchParams, unrewriteUrl, URLMeta } from "@rewriters/url";
+import { proxyQueryOf, unrewriteUrl, URLMeta } from "@rewriters/url";
 import {
 	ScramjetFetchHandler,
 	ScramjetFetchParsed,
@@ -41,22 +42,23 @@ const QP_INVERSE: Record<string, QueryParamKey> = (() => {
 	return inv;
 })();
 
-export function parseQueryParams(searchParams: URLSearchParams): {
+export function parseQueryParams(query: string): {
 	params: QueryParams;
-	extras: [string, string][];
+	/** what isn't ours, as it was written: only the site knows its encoding */
+	extras: string[];
 } {
 	const params: QueryParams = {};
-	// pairs, in order: a GET form repeats a name for every checked box
-	const extras: [string, string][] = [];
-	for (const [key, value] of [...searchParams.entries()]) {
+	const extras: string[] = [];
+	for (const pair of query.replace("?", "").split("&")) {
+		if (!pair) continue;
+		// it would drop a `?` the pair starts with
+		const [[key, value]] = [...new _URLSearchParams("?" + pair).entries()];
 		const logical = QP_INVERSE[key];
 		if (logical) {
 			params[logical] = value;
 		} else {
-			dbg.warn(
-				`extraneous query parameter ${key}=${value}. Assuming <form> element`
-			);
-			extras[extras.length] = [key, value];
+			dbg.warn(`extraneous query parameter ${pair}. Assuming <form> element`);
+			extras[extras.length] = pair;
 		}
 	}
 	return { params, extras };
@@ -134,7 +136,7 @@ export function parseRequest(
 	handler: ScramjetFetchHandler
 ): ScramjetFetchParsed {
 	const { params, extras } = parseQueryParams(
-		proxySearchParams(request.rawUrl, handler.context)
+		proxyQueryOf(request.rawUrl, handler.context)
 	);
 
 	const hadExtraParams = extras.length > 0;
@@ -155,12 +157,7 @@ export function parseRequest(
 	// a GET form's fields: the browser replaced the action's whole query
 	// with them, which the action's own query (kept in the encoded path) has
 	// to give way to as well
-	if (hadExtraParams) {
-		url.search = "";
-		for (const extra of extras) {
-			url.searchParams.append(extra[0], extra[1]);
-		}
-	}
+	if (hadExtraParams) url.search = "?" + extras.join("&");
 
 	const referrerSourceUrl =
 		params.referrerSource === undefined
