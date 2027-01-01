@@ -67,6 +67,8 @@ pub enum JsChangeType<'alloc: 'data, 'data> {
 
 	WrapPropertyLeft,
 	WrapPropertyRight,
+	/// insert `${cfg.withfn}((`
+	WithFnLeft,
 	RewriteProperty {
 		ident: Atom<'data>,
 	},
@@ -206,6 +208,7 @@ impl<'alloc: 'data, 'data> Transform<'data> for JsChange<'alloc, 'data> {
 			}),
 			Ty::WrapPropertyLeft => LL::insert(transforms![&cfg.wrappropertyfn, "(("]),
 			Ty::WrapPropertyRight => LL::insert(transforms!["))"]),
+			Ty::WithFnLeft => LL::insert(transforms![&cfg.withfn, "(("]),
 			Ty::RewriteProperty { ident } => LL::replace(transforms![&cfg.wrappropertybase, ident]),
 			Ty::RebindProperty { ident, tempvar } => {
 				if tempvar {

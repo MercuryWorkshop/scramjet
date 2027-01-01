@@ -1,12 +1,18 @@
 import { iswindow } from "@client/entry";
 import { SCRAMJETCLIENT } from "@/symbols";
 import { ScramjetClient } from "@client/index";
+import { isObject } from "@client/helpers";
 // import { argdbg } from "@client/shared/err";
 import {
 	Object_defineProperty,
 	Object_getOwnPropertyDescriptor,
+	Object_values,
+	Reflect_get,
+	Reflect_has,
 	Reflect_ownKeys,
+	Reflect_set,
 	String_startsWith,
+	_Set,
 } from "@/shared/snapshot";
 
 export function createWrapFn(client: ScramjetClient, self: GlobalThis) {
@@ -97,6 +103,29 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 				return client.config.globals.wrappropertybase + str;
 
 			return str;
+		},
+		writable: false,
+		configurable: false,
+		enumerable: false,
+	});
+	// `with (o) body` -> `with ($scramjet$with(o)) body`. An `o` that says it has
+	// every name, like Vue's render context, would be asked for our helpers
+	const { withfn, wrappropertybase } = client.config.globals;
+	const ours = new _Set<string | symbol>(Object_values(client.config.globals));
+	const withoutOurs: ProxyHandler<any> = {
+		has: (o, name) => !ours.has(name) && Reflect_has(o, name),
+		// `o` is the receiver, not the proxy
+		get: (o, name) => Reflect_get(o, name),
+		set: (o, name, value) => Reflect_set(o, name, value),
+	};
+	Object_defineProperty(self, withfn, {
+		value: function (o: any) {
+			// nothing has a property called just the prefix: an object that says it
+			// does would say yes to our names too
+			if (!isObject(o) || !(wrappropertybase in o)) return o;
+
+			// a bare `f()` in the body gets this proxy as `this`, not `o`
+			return new Proxy(o, withoutOurs);
 		},
 		writable: false,
 		configurable: false,

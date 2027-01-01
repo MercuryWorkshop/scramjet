@@ -21,6 +21,7 @@ pub struct Config {
 	pub wrappropertybase: String,
 	pub wrappropertyfn: String,
 	pub callfn: String,
+	pub withfn: String,
 	pub cleanrestfn: String,
 	pub importfn: String,
 	pub rewritefn: String,

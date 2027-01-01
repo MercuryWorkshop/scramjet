@@ -25,6 +25,8 @@ pub struct RewriterOptions {
 	wrappropertyfn: String,
 	#[clap(long, default_value = "$call")]
 	callfn: String,
+	#[clap(long, default_value = "$with")]
+	withfn: String,
 	#[clap(long, default_value = "$clean")]
 	cleanrestfn: String,
 	#[clap(long, default_value = "$import")]
