@@ -172,6 +172,7 @@ function check(val) {
 			wrappropertybase: String::from("$sj_"),
 			wrappropertyfn: String::from("$prop"),
 			callfn: String::from("$call"),
+			withfn: String::from("$with"),
 			cleanrestfn: String::from("$clean"),
 			importfn: String::from("$import"),
 			rewritefn: String::from("$rewrite"),

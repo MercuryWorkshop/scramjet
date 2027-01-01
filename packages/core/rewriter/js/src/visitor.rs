@@ -633,6 +633,7 @@ where
 
 	#[coverage_checked(WithStatement)]
 	fn visit_with_statement(&mut self, it: &WithStatement<'data>) {
+		self.jschanges.add(rewrite!(it.object.span(), WithFn));
 		self.visit_expression(&it.object);
 		self.with_depth += 1;
 		self.visit_statement(&it.body);

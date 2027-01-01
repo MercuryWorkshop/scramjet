@@ -77,6 +77,8 @@ pub(crate) enum RewriteType<'alloc: 'data, 'data> {
 
 	/// `cfg.wrapprop({})`
 	WrapProperty,
+	/// `with (o)` -> `with (cfg.withfn((o)))`
+	WithFn,
 
 	// dead code only if debug is disabled
 	#[allow(dead_code)]
@@ -180,6 +182,11 @@ impl<'alloc: 'data, 'data> RewriteType<'alloc, 'data> {
 			Self::WrapProperty => smallvec![
 				change!(span!(start), WrapPropertyLeft),
 				change!(span!(end), WrapPropertyRight),
+			],
+			Self::WithFn => smallvec![
+				change!(span!(start), WithFnLeft),
+				change!(span!(end), ClosingParen { semi: false, replace: false }),
+				change!(span!(end), ClosingParen { semi: false, replace: false }),
 			],
 			Self::WrapObjectAssignment {
 				restids,

@@ -1,4 +1,5 @@
 import { ScramjetClient } from "@client/index";
+import { isObject } from "@client/helpers";
 import {
 	type ImportMapState,
 	type ModuleResolution,
@@ -11,9 +12,6 @@ import {
 	Object_entries,
 	Promise_reject,
 } from "@/shared/snapshot";
-
-const isObject = (value: unknown): value is object =>
-	(typeof value === "object" && value !== null) || typeof value === "function";
 
 /**
  * The options of an `import()`, read once and in the order the language reads

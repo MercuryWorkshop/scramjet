@@ -94,6 +94,7 @@ export type Globals = {
 	wrappropertybase: string;
 	wrappropertyfn: string;
 	callfn: string;
+	withfn: string;
 	cleanrestfn: string;
 	importfn: string;
 	rewritefn: string;

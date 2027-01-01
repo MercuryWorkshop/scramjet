@@ -23,6 +23,7 @@ export const defaultConfig: ScramjetConfig = {
 		wrappropertybase: "$scramjet__",
 		wrappropertyfn: "$scramjet$prop",
 		callfn: "$scramjet$call",
+		withfn: "$scramjet$with",
 		cleanrestfn: "$scramjet$clean",
 		importfn: "$scramjet$import",
 		rewritefn: "$scramjet$rewrite",

@@ -14,6 +14,9 @@ import { dictionaryReader } from "./webidl";
 
 const GENERATED_NAME_PREFIX = "scramjet-frame-";
 
+export const isObject = (value: unknown): value is object =>
+	(typeof value === "object" && value !== null) || typeof value === "function";
+
 /**
  * A name for the emulated top-level's frame when it has none, so that targets
  * below it can reach it - random, since a browser resolves a name to the first

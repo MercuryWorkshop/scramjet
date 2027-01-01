@@ -74,6 +74,7 @@ impl NativeRewriter {
 					wrappropertybase: cfg.wrappropertybase.clone(),
 					wrappropertyfn: cfg.wrappropertyfn.clone(),
 					callfn: cfg.callfn.clone(),
+					withfn: cfg.withfn.clone(),
 					cleanrestfn: cfg.cleanrestfn.clone(),
 					importfn: cfg.importfn.clone(),
 					rewritefn: cfg.rewritefn.clone(),
