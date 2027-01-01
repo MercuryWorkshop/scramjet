@@ -51,7 +51,7 @@ function pastCharacter(css: string, i: number): number {
 		: i + 1;
 }
 
-function pastWhitespace(css: string, i: number): number {
+export function pastWhitespace(css: string, i: number): number {
 	while (isWhitespace(String_charCodeAt(css, i))) i++;
 
 	return i;
@@ -70,6 +70,19 @@ function pastEscape(css: string, i: number): number {
 /** Past the character or escape at `i`. */
 function pastOne(css: string, i: number): number {
 	return String_charCodeAt(css, i) === BACKSLASH ? pastEscape(css, i) : i + 1;
+}
+
+/** Past the name that starts at `i`, or `i` if none does. */
+export function pastName(css: string, i: number): number {
+	while (i < css.length) {
+		const c = String_charCodeAt(css, i);
+		if (isNameCharacter(c)) i++;
+		else if (c === BACKSLASH && !isNewline(String_charCodeAt(css, i + 1))) {
+			i = pastEscape(css, i);
+		} else break;
+	}
+
+	return i;
 }
 
 /** Whether an unquoted URL goes on at `i`. */
@@ -98,7 +111,7 @@ function decodeEscape(escaped: string): string {
 	return isCharacter ? String_fromCodePoint(point) : "\ufffd";
 }
 
-function decodeEscapes(raw: string): string {
+export function decodeEscapes(raw: string): string {
 	let out = "";
 	let last = 0;
 	for (;;) {
@@ -163,7 +176,7 @@ export class CssTokenizer {
 
 		const isAt = c === 0x40; /* @ */
 		const nameStart = isAt || c === 0x23 /* # */ ? i + 1 : i;
-		this.end = this.consumeName(nameStart);
+		this.end = pastName(css, nameStart);
 		if (this.end === nameStart) {
 			this.end = i + 1;
 
@@ -184,19 +197,6 @@ export class CssTokenizer {
 		this.end++;
 
 		return this.name === "url" ? this.consumeUrl() : FUNCTION;
-	}
-
-	private consumeName(i: number): number {
-		const css = this.css;
-		while (i < css.length) {
-			const c = String_charCodeAt(css, i);
-			if (isNameCharacter(c)) i++;
-			else if (c === BACKSLASH && !isNewline(String_charCodeAt(css, i + 1))) {
-				i = pastEscape(css, i);
-			} else break;
-		}
-
-		return i;
 	}
 
 	private consumeString(i: number, quote: number): number {
