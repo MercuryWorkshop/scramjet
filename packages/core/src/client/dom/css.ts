@@ -3,6 +3,7 @@ import { ScramjetClient } from "@client/index";
 import {
 	Object_getOwnPropertyDescriptor,
 	Object_getOwnPropertyNames,
+	Object_hasOwn,
 	Reflect_apply,
 	Reflect_defineProperty,
 	Reflect_get,
@@ -128,8 +129,7 @@ export default function (client: ScramjetClient, self: Self) {
 		/**
 		 * Blink's legacy alias for `insertRule`, spelled as a whole rule split
 		 * in two. `style` is a declaration block body and carries `url()` just
-		 * as `insertRule`'s does, so it needs the same rewrite - without this
-		 * it was the one way left to get an unrewritten URL into a stylesheet.
+		 * as `insertRule`'s does, so it needs the same rewrite.
 		 * Absent on an engine that does not have it, which `Intercept` skips.
 		 */
 		@Arguments(
@@ -152,6 +152,24 @@ export default function (client: ScramjetClient, self: Self) {
 		@Returns("undefined")
 		replaceSync(text: string): void {
 			super.replaceSync(rewrite(text));
+		}
+	});
+
+	// https://drafts.csswg.org/cssom/#the-cssgroupingrule-interface
+	client.Intercept(class extends CSSGroupingRule {
+		@Arguments("CSSOMString", "optional unsigned long index = 0")
+		@Returns("unsigned long")
+		insertRule(rule: string, index?: number): number {
+			return super.insertRule(rewrite(rule), index);
+		}
+	});
+
+	// https://drafts.csswg.org/css-animations/#interface-csskeyframesrule
+	client.Intercept(class extends CSSKeyframesRule {
+		@Arguments("CSSOMString")
+		@Returns("undefined")
+		appendRule(rule: string): void {
+			super.appendRule(rewrite(rule));
 		}
 	});
 
@@ -466,6 +484,19 @@ export default function (client: ScramjetClient, self: Self) {
 			return inlineStyle("CSSStyleProperties", super.style);
 		}
 	});
+
+	// Blink has its own here. Where it's inherited, as in the spec, the
+	// interceptor on CSSGroupingRule already answers, and a second one for the
+	// same method is reported as an error and skipped
+	if (Object_hasOwn(self.CSSStyleRule.prototype, "insertRule")) {
+		client.Intercept(class extends CSSStyleRule {
+			@Arguments("CSSOMString", "optional unsigned long index = 0")
+			@Returns("unsigned long")
+			insertRule(rule: string, index?: number): number {
+				return super.insertRule(rewrite(rule), index);
+			}
+		});
+	}
 
 	client.Intercept(class extends CSSPageRule {
 		@Type("CSSStyleProperties")
