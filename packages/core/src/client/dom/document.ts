@@ -17,7 +17,7 @@ import { SCRAMJETCLIENT } from "@/symbols";
 import { openWindowSteps } from "@client/helpers";
 import { serializeOriginKey } from "@client/shared/postmessage";
 import { Arguments, Returns, Type } from "@client/webidl";
-import { rewriteAttributeSelectors } from "@client/selectors";
+import { rewriteAttributeSelectors } from "@/shared/selectors";
 
 export default function (client: ScramjetClient, self: Self) {
 	const nativeGlobal = new client.native.window(self);
