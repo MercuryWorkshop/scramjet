@@ -25,6 +25,7 @@ import {
 	DEFAULT_REFERRER_POLICY,
 	isDocument,
 } from "./util";
+import { nameFile } from "./disposition";
 import { isFetchPreload, linkEncoding } from "@/shared/htmlRules";
 import { extractCharsetFromContentType } from "@/shared/sniffEncoding";
 import {
@@ -248,7 +249,10 @@ export async function rewriteResponseHeaders(
 
 	// scramjet runtime can use features that permissions-policy blocks
 	headers.delete("permissions-policy");
-	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
+	if (isDocument(parsed)) {
+		headers.set("permissions-policy", PERMISSIONS_POLICY);
+		nameFile(headers, parsed.url);
+	}
 
 	// we handle this ourselves
 	headers.delete("set-cookie");
