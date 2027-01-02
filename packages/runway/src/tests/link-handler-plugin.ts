@@ -48,6 +48,9 @@ const CLICKS: Click[] = [
 	["detached-cancelled", false],
 	["detached-not-cancelable", "browser"],
 	["detached-then-added", true],
+	// made in a frame that came after the page had started
+	["later-frame", true],
+	["detached-later-frame", true],
 	// again, with whatever the clicks above left behind
 	["blank", true],
 	["stopped", true],
@@ -130,6 +133,28 @@ const PAGE = `<!doctype html><title>up</title>
 		document.body.append(a);
 		a.click();
 		a.remove();
+	});
+	const fromLaterFrame = (id, use) => {
+		const button = document.createElement("button");
+		button.id = button.textContent = id;
+		button.onclick = () => {
+			const frame = document.createElement("iframe");
+			document.body.append(frame);
+			const a = frame.contentWindow.document.createElement("a");
+			a.href = new URL("/" + id, location.href).href;
+			a.target = "_blank";
+			use(a);
+		};
+		document.body.append(button);
+	};
+	fromLaterFrame("later-frame", (a) => {
+		document.body.append(a);
+		a.click();
+	});
+	fromLaterFrame("detached-later-frame", (a) => {
+		document.adoptNode(a);
+		// not the link's own click(): that is the frame's, where the user did nothing
+		HTMLElement.prototype.click.call(a);
 	});
 	add("cancelled-above", null, above);
 	above.addEventListener("click", (e) => e.preventDefault());

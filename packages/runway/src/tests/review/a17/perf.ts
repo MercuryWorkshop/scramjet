@@ -1,9 +1,8 @@
 import { basicTest } from "../../../testcommon.ts";
 
 // Per-call cost of union / interface brand checks as realms accumulate.
-// box.ctors[name] gains one constructor per realm ever registered and never
-// shrinks, and box.instanceof walks the whole list. Always "fails" so the
-// timings print; compare the numbers between builds.
+// They once went through a list with one constructor per realm ever registered.
+// Always "fails" so the timings print; compare the numbers between builds.
 
 export default [
 	basicTest({

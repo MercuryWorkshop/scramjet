@@ -1,9 +1,8 @@
 import { basicTest } from "../../../testcommon.ts";
 
-// Every hooked realm is registered in box.ctors forever, and develop's WebIDL
-// conversions brand-check through box.instanceof, which scans every realm's
-// constructor. How do hot DOM ops scale with the number of (dead) frames the
-// page has ever created?
+// WebIDL conversions check types through client.brand(), which once went through
+// the constructor of every realm there had been. How do hot DOM ops scale with
+// the number of (dead) frames the page has ever created?
 export default [
 	basicTest({
 		name: "rv14-deadrealms-perf",

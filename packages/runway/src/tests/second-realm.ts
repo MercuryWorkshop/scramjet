@@ -43,57 +43,46 @@ export default [
 			assertEqual(new Request("/x", { signal: aborted.signal }).signal.aborted, true, "a frame's AbortSignal");
 		`,
 	}),
-	// an embedder's plugin may ask for a type check after the page has started
+	// the page can't change what a check looks for, and a frame that comes later
+	// still counts. Something that is no node is appended as text
 	basicTest({
-		name: "second-realm-late-type-checks",
-		scramjetOnly: true,
+		name: "second-realm-type-checks-page-changed-constructor",
 		js: `
-			const client = window[Symbol.for("scramjet client global")];
-			const add = () => {
+			const RealNode = window.Node;
+			const frameLink = () => {
 				const frame = document.createElement("iframe");
 				document.body.append(frame);
-				return frame.contentWindow;
+				return frame.contentWindow.document.createElement("a");
 			};
-			const isLink = (value) => client.box.instanceof(value, "HTMLAnchorElement");
+			const appended = (value) => {
+				const box = document.createElement("div");
+				box.append(value);
+				return box.firstChild.nodeName;
+			};
 
-			// a hooked frame that has moved to the browser's error page
-			const gone = document.createElement("iframe");
-			document.body.append(gone);
-			gone.contentWindow;
-			const loaded = new Promise((r) => (gone.onload = r));
-			gone.src = "https://nothing.invalid:1/";
-			await loaded;
-			let readable = true;
-			try { void gone.contentWindow.HTMLAnchorElement; } catch { readable = false; }
-			assertEqual(readable, false, "its window can't be read");
+			window.Node = class {};
+			assertEqual(appended(document.createElement("a")), "A", "a node, replaced constructor");
+			assertEqual(appended(new window.Node()), "#text", "the page's own class");
+			assertEqual(appended(frameLink()), "A", "a node of a later frame");
+			delete window.Node;
+			assertEqual(appended(document.createElement("a")), "A", "a node, deleted constructor");
+			assertEqual(appended(frameLink()), "A", "a node of a later frame, deleted constructor");
+			window.Node = RealNode;
 
-			const before = add();
-			assertEqual(isLink(document.createElement("a")), true, "the page's link");
-			assertEqual(isLink(before.document.createElement("a")), true, "a link of a frame from before");
-			assertEqual(isLink(add().document.createElement("a")), true, "a link of a frame from after");
-			assertEqual(isLink(document.createElement("b")), false, "not a link");
-			assertEqual(isLink(window), false, "not a node");
-			assertEqual(client.box.instanceof(window, "NoSuchInterface"), false, "no such interface");
+			for (const value of [null, undefined, 1, "a", true, {}, () => {}, Object.create(null)]) {
+				if (typeof value === "object" && value && !("toString" in value)) value.toString = () => "x";
+				assertEqual(appended(value), "#text", "no node: " + typeof value);
+			}
 		`,
 	}),
 	basicTest({
-		name: "second-realm-late-type-check-uses-cores",
+		name: "brand-after-hook",
 		scramjetOnly: true,
 		js: `
 			const client = window[Symbol.for("scramjet client global")];
-			const RealBlob = window.Blob;
-			const RealHeaders = window.Headers;
-			delete window.Headers;
-			assertEqual(client.box.instanceof(new RealHeaders(), "Headers"), true, "a constructor the page deleted");
-			window.Blob = class {};
-			const fake = new window.Blob();
-
-			assertEqual(client.box.instanceof(fake, "Blob"), false, "the page's own class");
-			assertEqual(client.box.instanceof(new RealBlob(), "Blob"), true, "a real one");
-
 			let refused = false;
 			try { client.brand("Blob"); } catch { refused = true; }
-			assertEqual(refused, true, "brand() after hook()");
+			assertEqual(refused, true, "the page may have replaced the constructor by now");
 		`,
 	}),
 ];
