@@ -353,7 +353,9 @@ export class Controller {
 			}),
 			this.loadScramjetWasm(),
 			this.cookieStorage.loaded,
-		]).then(() => undefined);
+		]).then(() => {
+			this.isReady = true;
+		});
 
 		this.rpc = new RpcHelper<Controllerbound, SWbound>(
 			this.methods,
@@ -367,7 +369,7 @@ export class Controller {
 		);
 		this.transport = init.transport;
 
-		this.setupMessagePort();
+		this.connect();
 
 		navigator.serviceWorker.addEventListener("message", (e) => {
 			if (
@@ -398,6 +400,29 @@ export class Controller {
 				this.setupMessagePort();
 			}
 		});
+	}
+
+	/**
+	 * Tells the worker about us. If it is replaced before we're ready, the new one
+	 * has to be told too: it only asks for us when it gets a request, and
+	 * `Frame.go` makes none until we're ready.
+	 */
+	private connect() {
+		const worker = this.serviceWorkerController;
+		this.setupMessagePort();
+
+		const followReplacement = async () => {
+			if (this.isReady || worker.state !== "redundant") return;
+			// not the page's controller: the prefix can be in another scope
+			const registration = await navigator.serviceWorker.getRegistration(
+				this.prefix
+			);
+			if (!registration?.active) return;
+			this.serviceWorkerController = registration.active;
+			this.connect();
+		};
+		worker.addEventListener("statechange", followReplacement);
+		followReplacement();
 	}
 
 	private setupMessagePort() {
@@ -476,11 +501,6 @@ export class Controller {
 	}
 
 	createFrame(element?: HTMLIFrameElement, options: FrameOptions = {}): Frame {
-		if (!this.ready) {
-			throw new Error(
-				"Controller is not ready! Try awaiting controller.wait()"
-			);
-		}
 		element ??= document.createElement("iframe");
 		const frame = new Frame(this, element, options);
 		this.frames.push(frame);
@@ -558,6 +578,7 @@ function yieldGetInjectScripts(
 
 export class Frame {
 	id: string;
+	private latestGo = 0;
 	prefix: string;
 	/** The controller's config with this frame's options over it. */
 	scramjetConfig: ScramjetConfig;
@@ -709,7 +730,18 @@ export class Frame {
 		this.element.contentWindow?.location.reload();
 	}
 
-	go(url: string) {
+	/**
+	 * Loads `url` in the frame: at once if the controller is ready, or else as
+	 * soon as it is, unless `go` is called again before. Until the worker knows
+	 * the controller, it leaves the frame's request to the web server.
+	 */
+	async go(url: string): Promise<void> {
+		const call = ++this.latestGo;
+		if (!this.controller.isReady) {
+			await this.controller.wait();
+			if (call !== this.latestGo) return;
+		}
+
 		const encoded = rewriteUrl(url, this.context, {
 			//@ts-expect-error TODO: fix branded types leaking into core api
 			origin: new URL(location.href),

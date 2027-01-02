@@ -381,7 +381,7 @@ const PlaygroundView: Component<
 		});
 	};
 
-	const goPreview = (frame: any, targetUrl?: string) => {
+	const goPreview = async (frame: any, targetUrl?: string) => {
 		if (!frame) return;
 		try {
 			const normalized = normalizePreviewUrl(
@@ -390,7 +390,7 @@ const PlaygroundView: Component<
 			);
 			this.previewUrl = normalized;
 			this.previewUrlInput = normalized;
-			frame.go(normalized);
+			await frame.go(normalized);
 		} catch (error) {
 			console.error("Invalid preview URL", error);
 		}
