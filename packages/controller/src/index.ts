@@ -22,6 +22,7 @@ import {
 	type ScramjetOptions,
 	Plugin,
 	unrewriteUrl,
+	webSocketRequestHeaders,
 } from "@mercuryworkshop/scramjet";
 import { CookieStorage } from "./cookies";
 import { CONTROLLERFRAME } from "./symbols";
@@ -261,10 +262,11 @@ export class Controller {
 						const promise = new Promise<TransportToController["connect"][1]>(
 							(res) => (resolve = res)
 						);
+						const target = new URL(url);
 						const [send, close] = this.transport.connect(
-							new URL(url),
+							target,
 							protocols,
-							requestHeaders,
+							webSocketRequestHeaders(this.cookieJar, target, requestHeaders),
 							(protocol, extensions) => {
 								resolve({
 									result: "success",

@@ -29,7 +29,6 @@ import {
 	idlUSVString,
 } from "@client/webidl";
 import { EventHandlerSlot } from "@client/eventhandler";
-import { registrableDomain } from "@/fetch/headers";
 
 // https://websockets.spec.whatwg.org/#dom-websocket-connecting — named rather
 // than read off `WebSocket.CONNECTING`, which is page-writable
@@ -197,38 +196,21 @@ export function validateProtocols(
  * The handshake's request headers.
  *
  * `Origin` is the document's security origin - `siteOrigin`, serialized as
- * `"null"` when it is opaque.
- *
- * `Cookie` is the *target's* cookies, the ones a browser would attach to a
- * request to that URL, filtered by SameSite the way a cross-site subresource
- * is. Reading the page's own cookies instead sent every one of them, HttpOnly
- * included, to whatever host the page opened a socket to.
+ * `"null"` when it is opaque. `Cookie` is not here: whoever holds the cookie jar
+ * adds it, and goes by `Origin` for SameSite.
  */
 export function webSocketHeaders(
 	client: ScramjetClient,
-	self: Self,
-	url: _URL
+	self: Self
 ): RawHeaders {
-	const origin = client.siteOrigin;
+	// workers have no transport yet
+	if (!client.init.transport)
+		throw new TypeError("There is no transport to connect with");
 
-	const sameSite =
-		origin !== null &&
-		registrableDomain(new _URL(origin).hostname) ===
-			registrableDomain(url.hostname);
-
-	const headers: RawHeaders = [
+	return [
 		["User-Agent", self.navigator.userAgent],
-		["Origin", origin ?? "null"],
+		["Origin", client.siteOrigin ?? "null"],
 	];
-
-	const cookies = client.context.cookieJar.getCookies(
-		url,
-		false,
-		sameSite ? "strict" : "cross-site"
-	);
-	if (cookies !== "") headers[headers.length] = ["Cookie", cookies];
-
-	return headers;
 }
 
 type OrderedStep = {
@@ -380,7 +362,7 @@ export default function (client: ScramjetClient, self: Self) {
 			const barews = client.bare.createWebSocket(
 				parsed.href,
 				protocols,
-				webSocketHeaders(client, self, parsed)
+				webSocketHeaders(client, self)
 			);
 
 			const state: FakeWebSocketState = {

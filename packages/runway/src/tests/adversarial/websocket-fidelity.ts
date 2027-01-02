@@ -421,6 +421,42 @@ export default [
 		},
 	}),
 
+	// The page writes a cookie many times and opens sockets while older writes
+	// may still be on their way round: each is sent the last. Reading it back
+	// first is for Chromium, whose sockets can overtake a write otherwise
+	serverTest({
+		name: "wsfidelity-handshake-cookies-newest",
+		autoPass: false,
+		js: `
+			const ask = () => new Promise((resolve, reject) => {
+				const socket = new WebSocket("ws://localhost:" + location.port);
+				socket.onmessage = (e) => {
+					socket.close();
+					resolve(e.data);
+				};
+				socket.onerror = () => reject(new Error("socket errored"));
+			});
+			const stale = [];
+			for (let i = 0; i < 10; i++) {
+				for (let k = 0; k < 50; k++) document.cookie = "newest=" + i + "a" + k;
+				document.cookie = "newest=" + i + "b";
+				void document.cookie;
+				for (let j = 0; j < 4; j++) {
+					const sent = await ask();
+					if (!sent.includes("newest=" + i + "b")) stale.push(i + "." + j + ": " + sent);
+				}
+			}
+			assertEqual(stale.join(", "), "", "sent an older cookie");
+			pass();
+		`,
+		async start(server) {
+			const wss = new WebSocketServer({ server });
+			wss.on("connection", (socket, req) => {
+				socket.send(req.headers.cookie ?? "");
+			});
+		},
+	}),
+
 	// WebSocketStream: a relative URL opens, messages read in order and the
 	// readable ends when the server closes, and there are no own properties
 	serverTest({

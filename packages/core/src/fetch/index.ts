@@ -13,6 +13,7 @@ import { doHandleFetch } from "./fetch";
 import { _URL, JSON_stringify } from "@/shared/snapshot";
 
 export { clearScriptRewrites } from "./body";
+export { webSocketRequestHeaders } from "./headers";
 
 export interface ScramjetFetchRequest {
 	rawUrl: URL;

@@ -1,4 +1,5 @@
 import {
+	CookieJar,
 	rewriteUrl,
 	ScramjetContext,
 	carriedHeaderName,
@@ -438,6 +439,30 @@ export function rewriteRequestHeaders(
 	applyClientHints(headers, parsed.url, clientHintsAllowed(parsed));
 
 	return headers;
+}
+
+/**
+ * The headers to open a WebSocket to `url` with: its page's, and the cookies
+ * that `url` gets. For whoever holds the jar, as the page only has a copy.
+ */
+export function webSocketRequestHeaders(
+	cookieJar: CookieJar,
+	url: URL,
+	headers: RawHeaders
+): RawHeaders {
+	const [, origin] = headers.find(([name]) => name === "Origin")!;
+	// "null" is an opaque origin, which is not the same site as anything
+	const sameSite =
+		origin !== "null" &&
+		registrableDomain(new _URL(origin).hostname) ===
+			registrableDomain(url.hostname);
+	const cookies = cookieJar.getCookies(
+		url,
+		false,
+		sameSite ? "strict" : "cross-site"
+	);
+
+	return cookies ? [...headers, ["Cookie", cookies]] : headers;
 }
 
 /**
