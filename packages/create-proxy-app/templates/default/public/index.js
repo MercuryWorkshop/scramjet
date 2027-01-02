@@ -39,6 +39,8 @@ async function navigate(url) {
 	}
 	await frame.go(url);
 	frameWrapper.style.display = "flex";
+	// not for ?goto=, where it would keep the page's own autofocus from working
+	if (document.activeElement === address) frameElement.focus();
 }
 
 form.addEventListener("submit", async (e) => {
