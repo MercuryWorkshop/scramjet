@@ -27,6 +27,7 @@ import {
 	extractCharsetFromCss,
 	sniffEncoding,
 } from "@/shared/sniffEncoding";
+import { fromByteText, keepsBytes } from "@/shared/pageBytes";
 import { documentReferrer } from "./headers";
 import {
 	TextDecoder_decode,
@@ -36,8 +37,9 @@ import {
 } from "@/shared/snapshot";
 
 /**
- * The body to send for `response`. What is rewritten is UTF-8 from then on,
- * whatever it was, and `headers`, which it is sent with, are made to say so.
+ * The body to send for `response`. A document stays in its encoding if it can,
+ * because its forms and `characterSet` go by it. Everything else that is rewritten
+ * is UTF-8 from then on. `headers`, which it is sent with, are made to say so.
  */
 export async function rewriteBody(
 	handler: ScramjetFetchHandler,
@@ -62,6 +64,7 @@ export async function rewriteBody(
 			};
 			if (response.body && !htmlRewriterHooked(handler.context)) {
 				return streamHtml(
+					headers,
 					response.body as ReadableStream<Uint8Array>,
 					contentType,
 					parsed.meta,
@@ -219,6 +222,7 @@ const REWRITE_SLICE = 65536;
  * fails the fetch, whose caller can still answer with something else.
  */
 async function streamHtml(
+	headers: ScramjetHeaders,
 	body: ReadableStream<Uint8Array>,
 	contentType: string | null,
 	meta: URLMeta,
@@ -248,7 +252,13 @@ async function streamHtml(
 		}
 		head = [];
 		meta.encoding = sniffEncoding(all, contentType);
-		decoder = new _TextDecoder(meta.encoding);
+		if (keepsBytes(meta.encoding)) {
+			rewriter.encoding = meta.encoding;
+			headers.set("content-type", `text/html; charset=${meta.encoding}`);
+		}
+		decoder = new _TextDecoder(
+			rewriter.encoding ? "x-user-defined" : meta.encoding
+		);
 
 		return rewriter.write(decoder.decode(all, { stream: true }));
 	};
@@ -292,7 +302,11 @@ async function streamHtml(
 			// rather than the rest of it going out unrewritten
 			const { text, done } = first ?? (await next());
 			first = null;
-			if (text) controller.enqueue(TextEncoder_encode(text));
+			if (text) {
+				controller.enqueue(
+					rewriter.encoding ? fromByteText(text) : TextEncoder_encode(text)
+				);
+			}
 			if (done) controller.close();
 		},
 		cancel(reason) {
