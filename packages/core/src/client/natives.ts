@@ -77,6 +77,7 @@ export const NATIVE_GLOBALS = [
 	"parent",
 	"postMessage",
 	"reportError",
+	"requestAnimationFrame",
 	"setInterval",
 	"setTimeout",
 	"trustedTypes",
