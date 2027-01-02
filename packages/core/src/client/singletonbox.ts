@@ -6,11 +6,11 @@ import type { CallSite } from "@/shared/incumbency";
 import type { NullArray } from "@/shared/htmlparser/safe";
 import {
 	Object_getOwnPropertyDescriptor,
+	Object_getPrototypeOf,
 	_WeakMap,
 	_Map,
 	_Set,
 	_WeakSet,
-	Array_includes,
 	Object_create,
 	Function_hasInstance,
 } from "@/shared/snapshot";
@@ -215,8 +215,8 @@ export class SingletonBox {
 	socketstreammap: _WeakMap<WebSocketStream, FakeWebSocketStreamState> =
 		new _WeakMap();
 
-	/** The constructors {@link brand} checks against, one for each realm. */
-	private brands: _Map<string, AnyFunction[]> = new _Map();
+	/** The prototypes {@link brand} looks for, by interface: one of each realm. */
+	private brands: _Map<string, _WeakSet<object>> = new _Map();
 	/**
 	 * The interfaces without an `on…` handler that `shared/event.ts` wraps.
 	 * Looking makes the browser build the interface, and it has seven hundred,
@@ -298,57 +298,35 @@ export class SingletonBox {
 
 	/** See {@link ScramjetClient.brand}. */
 	brand(client: ScramjetClient, name: string): BrandCheck | undefined {
-		const ctor = this.constructorOf(client, name);
-		if (!ctor) return undefined;
+		const value = Object_getOwnPropertyDescriptor(client.global, name)?.value;
+		if (typeof value !== "function") return undefined;
+		const ctor: AnyFunction = this.unproxy.get(value) ?? value;
+		if (!ctor.prototype) return undefined;
 
-		const ctors = this.brands.get(name) ?? [];
-		if (!Array_includes(ctors, ctor)) ctors[ctors.length] = ctor;
-		this.brands.set(name, ctors);
+		const prototypes = this.brands.get(name) ?? new _WeakSet<object>();
+		prototypes.add(ctor.prototype);
+		this.brands.set(name, prototypes);
 
-		return (value) => isInstanceOfAny(value, ctors);
-	}
-
-	/**
-	 * Whether `value` is an instance of interface `name`, from any realm. For
-	 * embedders, at any time: a name nobody asked {@link brand} for is looked up
-	 * in the realms as they are now, where a page may have replaced it.
-	 */
-	instanceof(value: unknown, name: string): boolean {
-		const ctors = this.brands.get(name);
-		if (ctors) return isInstanceOfAny(value, ctors);
-
-		for (const client of this.clients) {
-			try {
-				const ctor = this.constructorOf(client, name);
-				if (ctor && Function_hasInstance(ctor, value)) return true;
-			} catch {
-				// its frame shows a page of another origin by now
-			}
-		}
-
-		return false;
-	}
-
-	/** The native constructor `name` of the client's realm, if it has one. */
-	private constructorOf(
-		client: ScramjetClient,
-		name: string
-	): AnyFunction | undefined {
-		const ctor = Object_getOwnPropertyDescriptor(client.global, name)?.value;
-		if (typeof ctor !== "function") return undefined;
-
-		return this.unproxy.get(ctor) ?? ctor;
+		// every interceptor gates on this, the hottest path in the client. Most
+		// values are of the realm that asks, and the browser's own check is faster
+		// than the walk
+		return (value) =>
+			Function_hasInstance(ctor, value) || inheritsFromAny(value, prototypes);
 	}
 }
 
-function isInstanceOfAny(value: unknown, ctors: AnyFunction[]): boolean {
-	// not `instanceof`, which would run a page-defined
-	// `Symbol.hasInstance` - and callers use the answer to decide whether a
-	// value gets rewritten
-	// this is the brand check every interceptor gates on, the hottest path
-	// in the client
-	for (const ctor of ctors) {
-		if (Function_hasInstance(ctor, value)) return true;
+/** `instanceof`, for the prototypes of any number of realms at once. */
+function inheritsFromAny(
+	value: unknown,
+	prototypes: _WeakSet<object>
+): boolean {
+	if (value === null) return false;
+	if (typeof value !== "object" && typeof value !== "function") return false;
+
+	let prototype = Object_getPrototypeOf(value);
+	while (prototype !== null) {
+		if (prototypes.has(prototype)) return true;
+		prototype = Object_getPrototypeOf(prototype);
 	}
 
 	return false;

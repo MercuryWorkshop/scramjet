@@ -350,7 +350,8 @@ export class ScramjetClient {
 	 *
 	 * Only before `hook()`, while the page can't have replaced the constructor:
 	 * every interceptor asks as it is installed, and a plugin can in `init.pre`.
-	 * After that there is `client.box.instanceof`.
+	 * The check itself can be used at any time. It counts the objects of every
+	 * realm whose client asked for `name`, also of a frame added later.
 	 */
 	brand(name: string): BrandCheck | undefined {
 		if (this.hooked) throw new Error("client.brand() after client.hook()");

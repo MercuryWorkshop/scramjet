@@ -5,6 +5,8 @@ import { EventHandlerPlugin } from "./event-handler-plugin";
 
 export type LinkHandlerPluginOptions = {};
 
+type TypeCheck = (value: unknown) => boolean;
+
 /**
  * Calls back with a link's URL where a click on it would open a new tab: a
  * `target="_blank"` link, a middle click, or a click with ctrl, cmd or shift.
@@ -23,9 +25,22 @@ export class LinkHandlerPlugin extends ManagedPlugin {
 			(p): p is EventHandlerPlugin => p.name === "event-handler"
 		)!;
 
+		// the client makes its type checks before the page starts
+		const typeChecks = new WeakMap<
+			ScramjetClient,
+			{ isLink: TypeCheck; isNode: TypeCheck }
+		>();
+		this.tap(frame.hooks.init.pre, ({ client }) => {
+			typeChecks.set(client, {
+				isLink: client.brand("HTMLAnchorElement")!,
+				isNode: client.brand("Node")!,
+			});
+		});
+
 		this.tap(
 			frame.hooks.init.post,
 			({ window, client }: { window: Window; client: ScramjetClient }) => {
+				const { isLink, isNode } = typeChecks.get(client)!;
 				const activation = new client.native.UserActivation(
 					window.navigator.userActivation
 				);
@@ -37,9 +52,7 @@ export class LinkHandlerPlugin extends ManagedPlugin {
 					if (!e.isTrusted && !activation.isActive) return;
 					const link = e
 						.composedPath()
-						.find((node): node is HTMLAnchorElement =>
-							client.box.instanceof(node, "HTMLAnchorElement")
-						);
+						.find((node): node is HTMLAnchorElement => isLink(node));
 					// a mailto: link or a download opens no tab
 					if (!link || !/^https?:/.test(link.href)) return;
 					if (link.hasAttribute("download")) return;
@@ -62,7 +75,7 @@ export class LinkHandlerPlugin extends ManagedPlugin {
 				// window doesn't hear of it, so listen on the link's own tree
 				const listening = new WeakSet<Node>();
 				const listenIfDetached = (target: unknown) => {
-					if (!client.box.instanceof(target, "Node")) return;
+					if (!isNode(target)) return;
 					const node = new client.native.Node(target as Node);
 					if (node.isConnected) return;
 					const root = node.getRootNode({ composed: true });
