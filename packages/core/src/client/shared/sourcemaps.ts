@@ -4,7 +4,6 @@ import {
 	Error,
 	TextDecoder_decode,
 	Reflect_apply,
-	Array_isArray,
 	Array_push,
 	_Uint8Array,
 } from "@/shared/snapshot";
@@ -18,7 +17,7 @@ enum RewriteType {
 }
 
 /** in the output as a string, which is what the rewriter counts in */
-type Rewrite = {
+export type Rewrite = {
 	start: number;
 } & (
 	| {
@@ -33,10 +32,10 @@ type Rewrite = {
 );
 
 /**
- * By scramtag: a script's rewrites, or its map as it arrived until something
- * needs them - most scripts never have a function stringified.
+ * A script's rewrites, or its map as it arrived until something needs them -
+ * most scripts never have a function stringified.
  */
-export type SourceMaps = Record<string, Rewrite[] | string | Uint8Array>;
+export type SourceMap = { rewrites: Rewrite[] | string };
 
 function getEnd(rewrite: Rewrite): number {
 	if (rewrite.type === RewriteType.Insert) {
@@ -47,20 +46,7 @@ function getEnd(rewrite: Rewrite): number {
 	throw "unreachable";
 }
 
-export function registerRewrites(
-	client: ScramjetClient,
-	buf: string | Uint8Array,
-	tag: string
-) {
-	// a buffer is decoded now, before the code it maps has run: the page can
-	// have held on to it on the way here (the rewriter's output object is an
-	// ordinary one) and changed it since. A base64 string, which is what
-	// most scripts carry, can't be, so it waits until it is needed
-	client.box.sourcemaps[tag] =
-		typeof buf === "string" ? buf : decodeRewrites(buf);
-}
-
-function decodeRewrites(buf: string | Uint8Array): Rewrite[] {
+export function decodeRewrites(buf: string | Uint8Array): Rewrite[] {
 	// a script rewritten in the service worker carries its map inline as base64,
 	// because it can only reach us as source text. one rewritten in this realm
 	// hands the buffer over directly
@@ -164,12 +150,7 @@ function doUnrewrite(
 
 	const fnStart = tagStart - tagOffset;
 	const fnEnd = fnStart + stringified.length;
-	const stored = client.box.sourcemaps[tag];
-	let rewrites: Rewrite[] | undefined;
-	if (Array_isArray(stored)) rewrites = stored;
-	else if (stored !== undefined)
-		rewrites = client.box.sourcemaps[tag] = decodeRewrites(stored);
-
+	const rewrites = client.box.rewritesOf(tag);
 	if (!rewrites) {
 		dbg.warn("failed to get rewrites for tag", tag);
 
@@ -220,7 +201,7 @@ export default function (client: ScramjetClient, self: Self) {
 	Object_defineProperty(self, client.config.globals.pushsourcemapfn, {
 		value: (buf: string | Uint8Array, tag: string) => {
 			// const before = performance.now();
-			registerRewrites(client, buf, tag);
+			client.box.registerSourceMap(client, buf, tag);
 			// if (client.config.debug.logRewrites) {
 			// 	dbg.time(client.meta, before, `scramtag parse for ${tag}`);
 			// }
