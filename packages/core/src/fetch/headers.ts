@@ -248,21 +248,18 @@ export async function rewriteResponseHeaders(
 
 	// scramjet runtime can use features that permissions-policy blocks
 	headers.delete("permissions-policy");
-	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
+	if (isDocument(parsed.destination))
+		headers.set("permissions-policy", PERMISSIONS_POLICY);
 
 	// we handle this ourselves
 	headers.delete("set-cookie");
 
 	if (
 		handler.crossOriginIsolated &&
-		[
-			"document",
-			"iframe",
-			"worker",
-			"sharedworker",
-			"style",
-			"script",
-		].includes(parsed.destination)
+		(isDocument(parsed.destination) ||
+			["worker", "sharedworker", "style", "script"].includes(
+				parsed.destination
+			))
 	) {
 		headers.set("Cross-Origin-Embedder-Policy", "require-corp");
 		headers.set("Cross-Origin-Opener-Policy", "same-origin");
@@ -510,18 +507,11 @@ function applyFetchMetadataHeaders(
 	}
 
 	// Sec-Fetch-User: sent as "?1" only on user-activated navigation requests
-	// (top-level documents, iframes, frames, and embedded objects). The browser
-	// already attaches this header to the page→SW request when the navigation
-	// originates from a user gesture, so we forward that signal for any
-	// navigation destination.
-	const isNavigationDestination =
-		parsed.destination === "document" ||
-		parsed.destination === "iframe" ||
-		parsed.destination === "frame" ||
-		parsed.destination === "embed" ||
-		parsed.destination === "object";
+	// (top-level documents, iframes and frames). The browser already attaches this
+	// header to the page→SW request when the navigation originates from a user
+	// gesture, so we forward that signal for any navigation destination.
 	if (
-		isNavigationDestination &&
+		isDocument(parsed.destination) &&
 		request.initialHeaders.get("sec-fetch-user") === "?1"
 	) {
 		headers.set("Sec-Fetch-User", "?1");
@@ -692,15 +682,7 @@ function computeFetchMode(
 		return parsed.fetchMode;
 	}
 	const dest = parsed.destination;
-	if (
-		dest === "document" ||
-		dest === "iframe" ||
-		dest === "frame" ||
-		dest === "embed" ||
-		dest === "object"
-	) {
-		return "navigate";
-	}
+	if (isDocument(dest)) return "navigate";
 	if (dest === "worker" || dest === "sharedworker") {
 		// Classic workers default to same-origin; module workers default to cors.
 		return parsed.isModule ? "cors" : "same-origin";
@@ -769,7 +751,7 @@ export function resolveFetchInitiatorUrl(
 		}
 	}
 
-	return isDocument(parsed)
+	return isDocument(parsed.destination)
 		? (referrer ?? stamped ?? client)
 		: (client ?? referrer ?? stamped);
 }

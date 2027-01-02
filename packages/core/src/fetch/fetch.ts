@@ -71,7 +71,7 @@ export async function doHandleFetch(
 		return interceptProps.response;
 	}
 
-	if (parsed.hadExtraParams && isDocument(parsed)) {
+	if (parsed.hadExtraParams && isDocument(parsed.destination)) {
 		// the same navigation over again, with the form's fields folded into the
 		// URL. its parameters are the ones it came with, not ones worked out
 		// from this document, which is only the destination; and the browser
@@ -183,7 +183,7 @@ export async function doHandleFetch(
 		// proxy's URL space it has not left the origin. hand on the one this hop
 		// actually sent, which is all the next hop may start from
 		location.searchParams.set(QP.referrerSource, parsed.referrer ?? "");
-		if (isDocument(parsed)) {
+		if (isDocument(parsed.destination)) {
 			location.searchParams.set(
 				QP.referrerPolicy,
 				parsed.initialReferrerPolicy ?? request.rawReferrerPolicy ?? ""
@@ -323,7 +323,8 @@ async function handleBlobOrDataUrlFetch(
 	if (response.body) {
 		body = await rewriteBody(handler, parsed, response, headers);
 	}
-	if (isDocument(parsed)) headers.set("permissions-policy", PERMISSIONS_POLICY);
+	if (isDocument(parsed.destination))
+		headers.set("permissions-policy", PERMISSIONS_POLICY);
 
 	if (handler.crossOriginIsolated) {
 		headers.set("Cross-Origin-Opener-Policy", "same-origin");

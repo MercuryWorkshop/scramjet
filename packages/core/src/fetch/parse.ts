@@ -7,6 +7,7 @@ import {
 	Error,
 } from "@/shared/snapshot";
 import { proxyQueryOf, unrewriteUrl, URLMeta } from "@rewriters/url";
+import { isDocument } from "./util";
 import {
 	ScramjetFetchHandler,
 	ScramjetFetchParsed,
@@ -85,13 +86,8 @@ function isUnmarkedModule(
 	return request.rawDestination === "script" && request.mode === "cors";
 }
 
-/** What a document or worker loads makes its requests as that document or worker. */
+/** What makes its own requests, besides documents and workers. */
 const ENVIRONMENT_DESTINATIONS = new _Set<RequestDestination>([
-	"document",
-	"iframe",
-	"frame",
-	"object",
-	"embed",
 	"fencedframe" as RequestDestination,
 	"serviceworker" as RequestDestination,
 ]);
@@ -112,7 +108,11 @@ function subresourceInitiator(
 	isWorkerScript: boolean,
 	handler: ScramjetFetchHandler
 ): string | undefined {
-	if (isWorkerScript || ENVIRONMENT_DESTINATIONS.has(destination))
+	if (
+		isWorkerScript ||
+		isDocument(destination) ||
+		ENVIRONMENT_DESTINATIONS.has(destination)
+	)
 		return undefined;
 	if (params.initiatorOrigin) return params.initiatorOrigin;
 
@@ -195,10 +195,7 @@ export function parseRequest(
 		base: url,
 		// a document is loaded at the URL it was requested with, so that is
 		// the real URL a link back into it has to match
-		rawUrl:
-			destination === "document" || destination === "iframe"
-				? request.rawUrl.href
-				: undefined,
+		rawUrl: isDocument(destination) ? request.rawUrl.href : undefined,
 		encoding: params.encoding,
 		topFrameName: params.topFrame,
 		parentFrameName: params.parentFrame,

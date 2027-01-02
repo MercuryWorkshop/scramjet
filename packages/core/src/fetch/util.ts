@@ -1,5 +1,4 @@
 import { ScramjetHeaders } from "@/shared";
-import { ScramjetFetchParsed } from ".";
 import { _Set, _URL } from "@/shared/snapshot";
 import { MAX_REFERRER_LENGTH } from "@rewriters/url";
 
@@ -10,8 +9,16 @@ export function isRedirect(status: number, headers: ScramjetHeaders) {
 	return REDIRECT_STATUSES.has(status) && !!headers.get("location");
 }
 
-export function isDocument(parsed: ScramjetFetchParsed) {
-	return parsed.destination === "document" || parsed.destination === "iframe";
+/**
+ * Whether what is loaded is a document. A service worker never sees the requests
+ * of `<object>` and `<embed>`.
+ */
+export function isDocument(destination: RequestDestination) {
+	return (
+		destination === "document" ||
+		destination === "iframe" ||
+		destination === "frame"
+	);
 }
 
 const REFERRER_POLICIES = new _Set([

@@ -29,6 +29,7 @@ import {
 } from "@/shared/sniffEncoding";
 import { fromByteText, keepsBytes } from "@/shared/pageBytes";
 import { documentReferrer } from "./headers";
+import { isDocument } from "./util";
 import {
 	TextDecoder_decode,
 	TextEncoder_encode,
@@ -49,38 +50,42 @@ export async function rewriteBody(
 ): Promise<BodyType> {
 	const contentType = response.headers.get("content-type");
 
-	switch (parsed.destination) {
-		case "iframe":
-		case "document": {
-			if (!isHtmlMimeType(contentType ?? "")) return response.body;
+	if (isDocument(parsed.destination)) {
+		if (!isHtmlMimeType(contentType ?? "")) return response.body;
 
-			headers.set("content-type", "text/html; charset=utf-8");
-			const htmlcontext: HtmlContext = {
-				loadScripts: true,
-				inline: true,
-				source: parsed.url.href,
-				headers: response.rawHeaders,
-				referrer: documentReferrer(parsed),
-			};
-			if (response.body && !htmlRewriterHooked(handler.context)) {
-				return streamHtml(
-					headers,
-					response.body as ReadableStream<Uint8Array>,
-					contentType,
-					parsed.meta,
-					new StreamingHtmlRewriter(handler.context, parsed.meta, htmlcontext)
-				);
-			}
-			const bytes = new _Uint8Array(await response.arrayBuffer());
-			parsed.meta.encoding = sniffEncoding(bytes, contentType);
-
-			return rewriteHtml(
-				new _TextDecoder(parsed.meta.encoding).decode(bytes),
-				handler.context,
+		headers.set("content-type", "text/html; charset=utf-8");
+		const htmlcontext: HtmlContext = {
+			loadScripts: true,
+			inline: true,
+			source: parsed.url.href,
+			headers: response.rawHeaders,
+			referrer: documentReferrer(parsed),
+		};
+		if (response.body && !htmlRewriterHooked(handler.context)) {
+			return streamHtml(
+				headers,
+				response.body as ReadableStream<Uint8Array>,
+				contentType,
 				parsed.meta,
-				htmlcontext
+				new StreamingHtmlRewriter(handler.context, parsed.meta, htmlcontext)
 			);
 		}
+		const bytes = new _Uint8Array(await response.arrayBuffer());
+		parsed.meta.encoding = sniffEncoding(
+			bytes,
+			contentType,
+			parsed.meta.encoding
+		);
+
+		return rewriteHtml(
+			new _TextDecoder(parsed.meta.encoding).decode(bytes),
+			handler.context,
+			parsed.meta,
+			htmlcontext
+		);
+	}
+
+	switch (parsed.destination) {
 		case "script":
 		case "sharedworker":
 		case "worker": {
@@ -251,7 +256,7 @@ async function streamHtml(
 			at += chunk.length;
 		}
 		head = [];
-		meta.encoding = sniffEncoding(all, contentType);
+		meta.encoding = sniffEncoding(all, contentType, meta.encoding);
 		if (keepsBytes(meta.encoding)) {
 			rewriter.encoding = meta.encoding;
 			headers.set("content-type", `text/html; charset=${meta.encoding}`);

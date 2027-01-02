@@ -11,7 +11,12 @@
  * https://encoding.spec.whatwg.org/#concept-encoding-get
  */
 
-import { Math_min, RegExp_exec, String_fromCharCode } from "./snapshot";
+import {
+	Math_min,
+	RegExp_exec,
+	String_fromCharCode,
+	String_startsWith,
+} from "./snapshot";
 
 // https://encoding.spec.whatwg.org/#concept-encoding-get
 // Maps all labels (lowercased, stripped of leading/trailing ASCII whitespace) to their encoding name.
@@ -1053,7 +1058,8 @@ export function extractCharsetFromCss(bytes: Uint8Array): string | null {
  */
 export function sniffEncoding(
 	bytes: Uint8Array,
-	contentTypeHeader: string | null
+	contentTypeHeader: string | null,
+	parentEncoding?: string
 ): string {
 	// Step 1: BOM sniff
 	const bom = bomSniff(bytes);
@@ -1068,6 +1074,10 @@ export function sniffEncoding(
 	// Step 5: Prescan
 	const prescanResult = prescanByteStream(bytes, 1024);
 	if (prescanResult) return prescanResult;
+
+	// Step 6: The parent document's, unless it's UTF-16
+	if (parentEncoding && !String_startsWith(parentEncoding, "UTF-16"))
+		return parentEncoding;
 
 	// Step 9: Default
 	return "UTF-8";

@@ -169,6 +169,16 @@ export const htmlRules: HtmlRule[] = [
 		formaction: ["button", "input", "textarea", "submit"],
 	},
 	{
+		// a page that names no encoding has that of the page it's framed in
+		fn: (value, context, meta) =>
+			rewriteUrl(value, context, meta, {
+				encoding: fallbackEncoding(null, meta),
+			}),
+		unfetched: isBlank,
+
+		src: ["frame"],
+	},
+	{
 		// first, while the parser still has the frame's own `src` and `sandbox`,
 		// which it depends on. `client/attributes` re-runs it when they change
 		fn: (value, _context, meta, getAttr) => rewriteAllow(value, meta, getAttr),
@@ -179,7 +189,7 @@ export const htmlRules: HtmlRule[] = [
 		unfetched: isBlank,
 
 		// url rewrites
-		src: ["embed", "img", "frame", "input", "track"],
+		src: ["embed", "img", "input", "track"],
 		href: ["image"],
 		data: ["object"],
 		poster: ["video"],
