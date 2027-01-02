@@ -19,6 +19,12 @@ export const browserState = createState({
 	frame: null! as Frame,
 });
 
+// the page gets the keyboard too, as in a browser after Enter
+function openUrl(url: string) {
+	browserState.frame?.go(url);
+	browserState.frame?.element.focus();
+}
+
 export const Omnibox: Component = function (cx) {
 	const navigate = () => {
 		let url: string;
@@ -30,7 +36,7 @@ export const Omnibox: Component = function (cx) {
 		}
 		browserState.url = url;
 		demoSettingsStore.homeUrl = browserState.url;
-		browserState.frame?.go(browserState.url);
+		openUrl(browserState.url);
 	};
 	return (
 		<form
@@ -188,7 +194,7 @@ const BrowserView: Component<
 
 		let goto = new URL(location.href).searchParams.get("goto");
 		if (goto) {
-			browserState.frame?.go(goto);
+			openUrl(goto);
 			history.replaceState(null, "", location.href.split("?")[0]);
 		}
 	};
