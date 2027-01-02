@@ -30,6 +30,12 @@
 
 import type { BrandCheck } from "./singletonbox";
 import type { ScramjetClient } from "@client/index";
+import {
+	MIRROR_PREFIX,
+	isInternalAttribute,
+	mayBeMirrored,
+	mirrorAttributeName,
+} from "@/shared/attributeNames";
 import { applyHtmlRule, htmlRules, ruleApplies } from "@/shared/htmlRules";
 import {
 	SCRIPT_SOURCE_ATTRIBUTE,
@@ -49,27 +55,15 @@ import {
 	String_startsWith,
 	String_substring,
 	String_toLowerCase,
-	String_slice,
 	Object_keys,
-	Object_create,
 } from "@/shared/snapshot";
-
-/**
- * The prefix on every attribute scramjet keeps for itself.
- *
- * Matched without the trailing dash when *hiding*, case-insensitively, so
- * nothing under the name can be read or written by a page however it spells
- * it. A trailing dash is required when computing a mirror, and that is the
- * only form we ever write.
- */
-const INTERNAL_PREFIX = "scramjet-attr";
-const MIRROR_PREFIX = "scramjet-attr-";
 
 /**
  * Where a script element's original source is kept, in base64. The name is the
  * HTML rewriter's; both ends of the round trip have to agree on it.
  */
 export { SCRIPT_SOURCE_ATTRIBUTE };
+export { isInternalAttribute, mayBeMirrored, mirrorAttributeName };
 
 /** The HTML namespace, for the spec's "is in the HTML namespace" tests. */
 export const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
@@ -118,16 +112,6 @@ export function ruleAttributeName(
  */
 export function nullNamespace(namespace: string | null): string | null {
 	return namespace === "" ? null : namespace;
-}
-
-/** Whether `qualifiedName` names an attribute of scramjet's own. */
-export function isInternalAttribute(qualifiedName: string): boolean {
-	return String_startsWith(String_toLowerCase(qualifiedName), INTERNAL_PREFIX);
-}
-
-/** The internal name mirroring `qualifiedName`. */
-export function mirrorAttributeName(qualifiedName: string): string {
-	return MIRROR_PREFIX + qualifiedName;
 }
 
 /**
@@ -185,35 +169,6 @@ function hasUppercase(name: string): boolean {
 	}
 
 	return false;
-}
-
-let mirrorable: Record<string, true> | undefined;
-
-/**
- * Whether an attribute named `qualifiedName` can have a mirror: only one a
- * rule or an event handler rewrites does, under its own name or - through
- * `setAttributeNS` - under another prefix. Every other read skips looking
- * for one.
- */
-export function mayBeMirrored(qualifiedName: string): boolean {
-	if (!mirrorable) {
-		const names: Record<string, true> = Object_create(null);
-		for (const rule of htmlRules) {
-			const keys = Object_keys(rule);
-			for (const attribute of keys) {
-				const key = String_toLowerCase(attribute);
-				const colon = String_indexOf(key, ":");
-				names[colon === -1 ? key : String_slice(key, colon + 1)] = true;
-			}
-		}
-		for (const name of eventAttributes) names[name] = true;
-		mirrorable = names;
-	}
-	const colon = String_indexOf(qualifiedName, ":");
-	const local =
-		colon === -1 ? qualifiedName : String_slice(qualifiedName, colon + 1);
-
-	return mirrorable[String_toLowerCase(local)] === true;
 }
 
 /** What a rule does to one attribute value; null means "remove the attribute". */

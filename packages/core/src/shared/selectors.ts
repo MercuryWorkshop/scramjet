@@ -14,7 +14,7 @@ import {
 	isInternalAttribute,
 	mayBeMirrored,
 	mirrorAttributeName,
-} from "@client/attributes";
+} from "@/shared/attributeNames";
 import {
 	Number_parseInt,
 	String_charCodeAt,

@@ -17,7 +17,7 @@ import {
 	nullNamespace,
 } from "@client/attributes";
 import { String } from "@/shared/snapshot";
-import { rewriteAttributeSelectors } from "@client/selectors";
+import { rewriteAttributeSelectors } from "@/shared/selectors";
 
 export default function (client: ScramjetClient, _self: Self) {
 	const attrs = client.attributes;
